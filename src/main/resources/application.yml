@@ -4,10 +4,10 @@ spring:
 
   # ---- Database connection ----
   # Fill in once you've added your JDBC driver dependency in build.gradle.
-  # datasource:
-  #   url: jdbc:postgresql://localhost:5432/ecommerce
-  #   username: postgres
-  #   password: postgres
+  datasource:
+     url: jdbc:postgresql://localhost:5432/ecommerce_db
+     username: root
+     password: password
 
   jpa:
     # Required by the assignment: schema is managed by Liquibase, not Hibernate.

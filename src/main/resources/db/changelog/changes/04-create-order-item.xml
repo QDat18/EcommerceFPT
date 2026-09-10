@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.23.xsd">
+
+    <changeSet id="create-order-item" author="qdat">
+        <createTable tableName="order_item">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+
+            <column name="order_id" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+
+            <column name="product_id" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+
+            <column name="quantity" type="int">
+                <constraints nullable="false"/>
+            </column>
+
+            <column name="unit_price" type="decimal(19,2)">
+                <constraints nullable="false"/>
+            </column>
+
+            <column name="subtotal" type="decimal(19,2)">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+<!--           them khoa ngoai      -->
+        <addForeignKeyConstraint baseTableName="order_item"
+                                 baseColumnNames="order_id"
+                                 constraintName="fk_order_item_order"
+                                 referencedTableName="orders"
+                                 referencedColumnNames="id"/>
+
+        <addForeignKeyConstraint baseTableName="order_item"
+                                 baseColumnNames="product_id"
+                                 constraintName="fk_order_item_product"
+                                 referencedTableName="product"
+                                 referencedColumnNames="id"/>
+
+        <createIndex tableName="order_item" indexName="idx_oi_order">
+            <column name="order_id"/>
+        </createIndex>
+        
+        <createIndex tableName="order_item" indexName="idx_oi_product">
+            <column name="product_id"/>
+        </createIndex>
+    </changeSet>
+
+</databaseChangeLog>
