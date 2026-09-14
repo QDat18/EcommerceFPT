@@ -37,6 +37,5 @@ public class Customer {
 
     @UpdateTimestamp
     @Column(name = "updated_at")
-    private LocalDateTime updateddAt;
-
+    private LocalDateTime updatedAt;
 }

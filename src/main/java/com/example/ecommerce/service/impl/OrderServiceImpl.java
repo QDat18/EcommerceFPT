@@ -22,6 +22,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 
 @Service
 @RequiredArgsConstructor
@@ -90,7 +91,7 @@ public class OrderServiceImpl implements OrderService {
 
         order.setTotalAmount(totalAmount);
 
-        // Luu vao DB (CascadeType.ALL se tu dong luu luon cac OrderItem)
+        // Luu vao DB (CascadeType.ALL se tu dong luu luon cac OrderItem)\
         Order savedOrder = orderRepository.save(order);
         return orderMapper.toResponse(savedOrder);
     }
@@ -103,6 +104,21 @@ public class OrderServiceImpl implements OrderService {
         OrderStatus currentStatus = order.getStatus();
         // Kiem tra tinh hop le khi chuyen doi trang thai
         validateStatusTransition(currentStatus, newStatus);
+
+        // Neu chuyen sang CANCELLED thi hoan tra lai ton kho cho tung san pham
+        if (newStatus == OrderStatus.CANCELLED) {
+            LocalDateTime now = LocalDateTime.now();
+            if (order.getItems() != null) {
+                for (OrderItem orderItem : order.getItems()) {
+                    Product product = orderItem.getProduct();
+                    if (product != null) {
+                        product.setStock(product.getStock() + orderItem.getQuantity());
+                        product.setUpdatedAt(now);
+                    }
+                }
+            }
+        }
+
         order.setStatus(newStatus);
         Order updatedOrder = orderRepository.save(order);
         return orderMapper.toResponse(updatedOrder);
@@ -115,7 +131,7 @@ public class OrderServiceImpl implements OrderService {
             case COMPLETED, CANCELLED -> false;
         };
         if (!isValid) {
-            throw new DataConstraintException("Khong duoc quyen chuyen trang thai don hang tu" + current + " sang " + next);
+            throw new DataConstraintException("Khong duoc quyen chuyen trang thai don hang tu " + current + " sang " + next);
         }
     }
 
