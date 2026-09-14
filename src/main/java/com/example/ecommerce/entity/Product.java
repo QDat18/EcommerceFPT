@@ -32,7 +32,7 @@ public class Product {
     @Column(nullable = false)
     private String status = "ACTIVE";
 
-//    chống race condition khi trừ số lượng
+//  chống race condition khi trừ số lượng
     @Version
     private Long version;
 

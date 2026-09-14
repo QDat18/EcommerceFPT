@@ -9,6 +9,10 @@ import lombok.Data;
 public class RegisterRequest {
     @NotBlank(message = "Username khong duoc de trong")
     @Size(min = 3, max = 50, message = "Username phai co do dai tu 3-50 ky tu")
+    @Pattern(
+            regexp = "^[a-zA-Z0-9]+$",
+            message = "Username khong duoc chua ky tu dac biet (@#$%^&+=!_) hoac khoang trang."
+    )
     private String username;
 
     @NotBlank(message = "Password khong duoc de trong")

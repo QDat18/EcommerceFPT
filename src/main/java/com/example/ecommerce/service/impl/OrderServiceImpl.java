@@ -22,8 +22,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.util.ArrayList;
-import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -48,9 +46,9 @@ public class OrderServiceImpl implements OrderService {
         Order order = Order.builder()
                 .customer(customer)
                 .status(OrderStatus.PENDING)
+                .totalAmount(BigDecimal.ZERO)
                 .build();
 
-        List<OrderItem> orderItems = new ArrayList<>();
         BigDecimal totalAmount = BigDecimal.ZERO;
 
         for (OrderItemRequest itemReq : request.getItems()) {
@@ -72,26 +70,27 @@ public class OrderServiceImpl implements OrderService {
             // Luu unitPrice tai thoi diem mua tinh subtotal
             BigDecimal unitPrice = product.getPrice();
             BigDecimal subtotal = unitPrice.multiply(BigDecimal.valueOf(itemReq.getQuantity()));
+            
             OrderItem orderItem = OrderItem.builder()
-                    .order(order)
                     .product(product)
                     .quantity(itemReq.getQuantity())
                     .unitPrice(unitPrice)
                     .subtotal(subtotal)
                     .build();
-            orderItems.add(orderItem);
+
+            // Dung helper method thiet lap quan he 2 chieu
+            order.addOrderItem(orderItem);
 
             // Cong vao total amount
             totalAmount = totalAmount.add(subtotal);
 
-            // Tru stock của product
+            // Tru stock cua product (Dirty Checking se tu dong sync xuong DB trong Transaction)
             product.setStock(product.getStock() - itemReq.getQuantity());
-            productRepository.save(product);
         }
-        order.setItems(orderItems);
+
         order.setTotalAmount(totalAmount);
 
-        // Luu vao DB
+        // Luu vao DB (CascadeType.ALL se tu dong luu luon cac OrderItem)
         Order savedOrder = orderRepository.save(order);
         return orderMapper.toResponse(savedOrder);
     }
@@ -119,6 +118,7 @@ public class OrderServiceImpl implements OrderService {
             throw new DataConstraintException("Khong duoc quyen chuyen trang thai don hang tu" + current + " sang " + next);
         }
     }
+
     @Override
     @Transactional(readOnly = true)
     public OrderResponse getOrderById(Long id) {

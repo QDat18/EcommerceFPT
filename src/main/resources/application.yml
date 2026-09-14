@@ -13,11 +13,23 @@ spring:
     # Required by the assignment: schema is managed by Liquibase, not Hibernate.
     hibernate:
       ddl-auto: none
-    show-sql: true
+      jdbc:
+        batch_size: 2000
+        order_inserts: true
+        order_updates: true
+      id:
+        new_generator_mappings: true
+
+    show-sql: false
     properties:
       hibernate:
-        format_sql: true
+        format_sql: false
+        default_batch_fetch_size: 20
 
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 50MB
   # ---- Liquibase ----
   # Runs automatically on application startup.
   liquibase:

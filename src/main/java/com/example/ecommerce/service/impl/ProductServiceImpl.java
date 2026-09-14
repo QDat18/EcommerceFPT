@@ -21,10 +21,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class ProductServiceImpl implements ProductService {
-
     private final ProductRepository productRepository;
     private final ProductMapper productMapper;
     private final OrderItemRepository orderItemRepository;
+
     @Override
     @Transactional
     public ProductResponse createProduct(CreateProductRequest request) {

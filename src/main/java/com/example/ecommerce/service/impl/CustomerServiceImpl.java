@@ -69,10 +69,16 @@ public class CustomerServiceImpl implements CustomerService {
     public void deleteCustomer(Long id) {
         Customer customer = customerRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Khong tim thay khach hang co ID: " + id));
+
         if (orderRepository.existsByCustomerId(id)) {
-            throw new DataConstraintException("Khong the xoa khach hang nay vi da co don hang trong he thong.");
+            // Neu da co lich su don hang: Chuyen sang INACTIVE (Soft Delete) de bao toan du lieu
+            if ("INACTIVE".equalsIgnoreCase(customer.getStatus())) {
+                throw new DataConstraintException("Khach hang nay da bi vo hieu hoa (INACTIVE) truoc do.");
+            }
+            customer.setStatus("INACTIVE");
+        } else {
+            // Neu chua tung phat sinh don hang: Xoa hoan toan khoi Database (Hard Delete)
+            customerRepository.delete(customer);
         }
-        customer.setStatus("INACTIVE");
-        customerRepository.save(customer);
     }
 }

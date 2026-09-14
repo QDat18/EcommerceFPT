@@ -10,7 +10,6 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import java.time.LocalDateTime;
-import java.util.List;
 
 @Repository
 public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecificationExecutor<Order> {
@@ -22,10 +21,12 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
     Page<Order> findByCustomerIdAndStatus(Long customerId, OrderStatus status, Pageable pageable);
 
     boolean existsByCustomerId(Long customerId);
-    // JPQL huy don hang
-    @Query("Select o from Order o where o.status = :status and o.createdAt < :cutoffTime")
-    List<Order> findByStatusAndTime(
+
+    // JPQL quet don hang qua han theo tung Batch / Pagination
+    @Query("SELECT o FROM Order o WHERE o.status = :status AND o.createdAt < :cutoffTime")
+    Page<Order> findByStatusAndTime(
             @Param("status") OrderStatus status,
-            @Param("cutoffTime") LocalDateTime cutoffTime
+            @Param("cutoffTime") LocalDateTime cutoffTime,
+            Pageable pageable
     );
 }
