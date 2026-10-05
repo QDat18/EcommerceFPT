@@ -11,6 +11,7 @@ public class CustomerResponse {
     private String email;
     private String phone;
     private String status;
+    private Long userId;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

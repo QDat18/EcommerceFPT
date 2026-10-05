@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.23.xsd">
+
+    <changeSet id="09-add-product-owner" author="antigravity">
+        <addColumn tableName="product">
+            <column name="owner_id" type="BIGINT">
+                <constraints nullable="true"
+                             foreignKeyName="fk_product_owner"
+                             references="users(id)"/>
+            </column>
+        </addColumn>
+
+        <createIndex tableName="product" indexName="idx_product_owner_id">
+            <column name="owner_id"/>
+        </createIndex>
+    </changeSet>
+
+</databaseChangeLog>

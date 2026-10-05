@@ -6,15 +6,22 @@ import com.example.ecommerce.dto.response.ProductResponse;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.transaction.annotation.Transactional;
+import java.math.BigDecimal;
 
 public interface ProductService {
     ProductResponse createProduct(CreateProductRequest request);
+    ProductResponse createProduct(CreateProductRequest request, String currentUsername);
+
     ProductResponse updateProduct(Long id, UpdateProductRequest request);
+    ProductResponse updateProduct(Long id, UpdateProductRequest request, String currentUsername);
+
     ProductResponse getProductById(Long id);
     Page<ProductResponse> getAllProducts(Pageable pageable);
 
     void deleteProduct(Long id);
+    void deleteProduct(Long id, String currentUsername);
 
     @Transactional(readOnly = true)
-    Page<ProductResponse> searchProducts(String keyword, String status, Pageable pageable);
+    Page<ProductResponse> searchProducts(String keyword, String status, String categories,
+                                         BigDecimal minPrice, BigDecimal maxPrice, Boolean inStock, Pageable pageable);
 }

@@ -6,6 +6,9 @@ import jakarta.validation.constraints.Positive;
 import lombok.*;
 
 @Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
 public class OrderItemRequest {
     @NotNull(message = "ID san pham khong duoc de trong")
     private Long productId;

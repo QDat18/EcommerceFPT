@@ -1,0 +1,46 @@
+package com.example.ecommerce.service;
+
+import com.example.ecommerce.dto.response.OrderResponse;
+import com.example.ecommerce.enums.OrderStatus;
+import com.example.ecommerce.exception.DataConstraintException;
+import com.example.ecommerce.exception.ResourceNotFoundException;
+import com.example.ecommerce.mapper.OrderMapper;
+import com.example.ecommerce.repository.CustomerRepository;
+import com.example.ecommerce.repository.OrderRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+import java.time.LocalDateTime;
+import java.util.UUID;
+
+@Service
+@RequiredArgsConstructor
+public class DemoPaymentService {
+    private final OrderRepository orders;
+    private final CustomerRepository customers;
+    private final OrderMapper mapper;
+
+    @Transactional
+    public OrderResponse pay(Long id, String username, String method) {
+        if (!StringUtils.hasText(username)) throw new AccessDeniedException("Vui lòng đăng nhập.");
+        if (!"bank".equals(method) && !"wallet".equals(method))
+            throw new DataConstraintException("Phương thức thanh toán demo không hợp lệ.");
+        var customer = customers.findByUserUsername(username)
+                .orElseThrow(() -> new AccessDeniedException("Không tìm thấy khách hàng."));
+        var order = orders.findForPayment(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng."));
+        if (!customer.getId().equals(order.getCustomer().getId()))
+            throw new AccessDeniedException("Không có quyền thanh toán đơn hàng này.");
+        // Repeated requests return the existing receipt, never create another payment.
+        if (order.getPaidAt() != null) return mapper.toResponse(order);
+        if (order.getStatus() != OrderStatus.CONFIRMED)
+            throw new DataConstraintException("Chỉ thanh toán được sau khi đơn hàng đã được duyệt.");
+        order.setPaidAt(LocalDateTime.now());
+        order.setPaymentReference("DEMO-" + UUID.randomUUID());
+        order.setPaymentMethod("bank".equals(method) ? "DEMO_BANK" : "DEMO_WALLET");
+        orders.saveAndFlush(order);
+        return mapper.toResponse(order);
+    }
+}

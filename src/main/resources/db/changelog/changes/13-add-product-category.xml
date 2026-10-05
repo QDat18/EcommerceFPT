@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.23.xsd">
+    <changeSet id="13-add-product-category" author="codex">
+        <addColumn tableName="product">
+            <column name="category" type="VARCHAR(100)" defaultValue="Khác">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <sql><![CDATA[
+            UPDATE product
+            SET category = split_part(name, ' màu ', 1)
+            WHERE name LIKE '% màu %'
+              AND split_part(name, ' màu ', 1) IN (
+                  'Áo thun basic nam', 'Áo polo nam', 'Áo sơ mi nam Oxford', 'Áo sơ mi nữ',
+                  'Quần jeans nam', 'Quần jeans nữ', 'Quần short nam', 'Chân váy nữ',
+                  'Áo hoodie unisex', 'Áo khoác unisex'
+              );
+        ]]></sql>
+        <createIndex tableName="product" indexName="idx_product_category">
+            <column name="category"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

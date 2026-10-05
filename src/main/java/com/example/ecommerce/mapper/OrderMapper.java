@@ -14,5 +14,6 @@ public interface OrderMapper {
     OrderResponse toResponse(Order order);
 
     @Mapping(source="product.id", target="productId")
+    @Mapping(source="product.name", target="productName")
     OrderItemResponse toItemResponse(OrderItem orderItem);
 }

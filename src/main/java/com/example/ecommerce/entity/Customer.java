@@ -31,6 +31,10 @@ public class Customer {
     @Column(nullable=false)
     private String status="ACTIVE";
 
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id", unique = true)
+    private User user;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

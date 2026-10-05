@@ -1,5 +1,6 @@
 package com.example.ecommerce.entity;
 
+import com.example.ecommerce.enums.ProductCategories;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
@@ -22,6 +23,10 @@ public class Product {
     @Column(nullable = false)
     private String name;
 
+    @Builder.Default
+    @Column(nullable = false, length = 100)
+    private String category = ProductCategories.OTHER;
+
     @Column(nullable = false, precision = 19, scale = 2)
     private BigDecimal price;
 
@@ -35,6 +40,10 @@ public class Product {
 //  chống race condition khi trừ số lượng
     @Version
     private Long version;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "owner_id")
+    private User owner;
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)

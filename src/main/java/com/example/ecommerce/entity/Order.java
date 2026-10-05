@@ -38,6 +38,14 @@ public class Order {
     @Column(nullable = false)
     private OrderStatus status = OrderStatus.PENDING;
 
+    @Version
+    @Column(nullable = false)
+    private long version;
+
+    private LocalDateTime paidAt;
+    private String paymentReference;
+    private String paymentMethod;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

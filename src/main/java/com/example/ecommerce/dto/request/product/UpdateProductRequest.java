@@ -12,6 +12,8 @@ public class UpdateProductRequest {
     @NotBlank(message = "Ten san pham khong duoc de trong")
     private String name;
 
+    private String category;
+
     @Positive(message = "Gia san pham phai lon hon 0")
     private BigDecimal price;
 
@@ -20,4 +22,6 @@ public class UpdateProductRequest {
     private Integer stock;
 
     private String status;
+
+    private Long ownerId;
 }

@@ -1,5 +1,31 @@
 # BE
 
+## Thông báo đơn hàng và email
+
+Khi khách đặt hàng hoặc đơn chuyển sang `CONFIRMED`, `REJECTED`, `CANCELLED`, thông báo trong tài khoản và email chờ gửi được lưu cùng giao dịch của đơn. Email được gửi sau commit bằng worker bất đồng bộ; nếu SMTP tạm lỗi, worker thử lại theo lịch. Địa chỉ email tự sinh `@ecommerce.local` không được gửi đi.
+
+Chạy `docker compose up -d postgres redis mailpit` để dùng SMTP local tại `localhost:1025`. Xem các email thử nghiệm trong Mailpit: [http://localhost:8025](http://localhost:8025). Với SMTP khác, cấu hình `MAIL_HOST`, `MAIL_PORT`, `MAIL_FROM`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_SMTP_AUTH`, `MAIL_SMTP_STARTTLS` qua biến môi trường; không lưu mật khẩu trong repository.
+
+Người dùng đã đăng nhập xem `GET /api/notifications?page=0&size=12`, số chưa đọc qua `GET /api/notifications/unread-count`, và đánh dấu đã đọc bằng `PATCH /api/notifications/{id}/read`. Các API chỉ trả thông báo thuộc tài khoản hiện tại.
+
+## Nhập sản phẩm từ CSV
+
+`POST /api/products/import` nhận `multipart/form-data` với trường `file` (tối đa 50 MB). Cần Bearer token của `ADMIN` hoặc `PRODUCT_OWNER`.
+
+File UTF-8 có header `name,price,stock,status`. Mỗi bản ghi cần đủ bốn cột; để trống `status` sẽ được gán `ACTIVE`. Có thể dùng dấu ngoặc kép để bao tên chứa dấu phẩy, dấu ngoặc kép hoặc ký tự xuống dòng.
+
+```csv
+name,price,stock,status
+"Ao, xanh",12.50,3,ACTIVE
+Giay,25.00,0,
+```
+
+```bash
+curl -X POST http://localhost:8080/api/products/import -H "Authorization: Bearer <token>" -F "file=@products.csv"
+```
+
+Phản hồi thành công: `{"total":2,"success":2,"failed":0}`. Bản ghi sai dữ liệu được bỏ qua và tính vào `failed`. File rỗng, header sai hoặc cú pháp CSV hỏng trả về 400 và hủy cả lần nhập.
+
 
 
 ## Getting started

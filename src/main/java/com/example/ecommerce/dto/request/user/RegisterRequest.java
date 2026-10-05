@@ -22,4 +22,10 @@ public class RegisterRequest {
             message = "Password phai chua it nhat 1 chu so, 1 chu thuong, 1 chu hoa và 1 ky tu dac biet (@#$%^&+=!_)"
     )
     private String password;
+
+    private String fullName;
+
+    private String email;
+
+    private String phone;
 }

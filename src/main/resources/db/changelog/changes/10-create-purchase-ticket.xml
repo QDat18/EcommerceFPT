@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.23.xsd">
+
+    <changeSet id="10-create-purchase-ticket" author="antigravity">
+        <createTable tableName="purchase_ticket">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+
+            <column name="ticket_code" type="VARCHAR(50)">
+                <constraints nullable="false" unique="true"/>
+            </column>
+
+            <column name="order_id" type="BIGINT">
+                <constraints nullable="false"
+                             foreignKeyName="fk_ticket_order"
+                             references="orders(id)"/>
+            </column>
+
+            <column name="product_owner_id" type="BIGINT">
+                <constraints nullable="true"
+                             foreignKeyName="fk_ticket_po"
+                             references="users(id)"/>
+            </column>
+
+            <column name="customer_id" type="BIGINT">
+                <constraints nullable="false"
+                             foreignKeyName="fk_ticket_customer"
+                             references="customer(id)"/>
+            </column>
+
+            <column name="status" type="VARCHAR(50)" defaultValue="PENDING">
+                <constraints nullable="false"/>
+            </column>
+
+            <column name="po_note" type="VARCHAR(1000)">
+                <constraints nullable="true"/>
+            </column>
+
+            <column name="user_note" type="VARCHAR(1000)">
+                <constraints nullable="true"/>
+            </column>
+
+            <column name="created_at" type="TIMESTAMP" defaultValueComputed="CURRENT_TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+
+            <column name="updated_at" type="TIMESTAMP" defaultValueComputed="CURRENT_TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <createIndex tableName="purchase_ticket" indexName="idx_ticket_order_id">
+            <column name="order_id"/>
+        </createIndex>
+        <createIndex tableName="purchase_ticket" indexName="idx_ticket_po_id">
+            <column name="product_owner_id"/>
+        </createIndex>
+        <createIndex tableName="purchase_ticket" indexName="idx_ticket_status">
+            <column name="status"/>
+        </createIndex>
+    </changeSet>
+
+</databaseChangeLog>

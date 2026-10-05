@@ -3,21 +3,29 @@ package com.example.ecommerce.config;
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
+import lombok.Getter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
 import java.util.Date;
+import java.util.stream.Collectors;
 
 @Component
+@Getter
 public class JwtTokenProvider {
-    @Value("${app.jwt.secret:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}")
+
+    @Value("${app.jwt.secret:YyK6OQ602fHn/pejGJCV0GuRUhkY5+w5oZgXEwjWTBmtTBUMdj4pkeqarUFf9W48Dn0FLcmhX9clVklAyYjhPQ==}")
     private String jwtSecret;
 
-    @Value("${app.jwt.expiration:86400000}")
-    private long jwtExpirationInMs;
+    @Value("${app.jwt.access-token-expiration:900000}")
+    private long accessTokenExpirationInMs;
+
+    @Value("${app.jwt.refresh-token-expiration:604800000}")
+    private long refreshTokenExpirationInMs;
 
     private SecretKey getSigningKey() {
         byte[] keyBytes = Decoders.BASE64.decode(jwtSecret);
@@ -25,11 +33,46 @@ public class JwtTokenProvider {
     }
 
     public String generateToken(Authentication authentication) {
+        return generateAccessToken(authentication);
+    }
+
+    public String generateAccessToken(Authentication authentication) {
         UserDetails userPrincipal = (UserDetails) authentication.getPrincipal();
+        String roles = authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .collect(Collectors.joining(","));
+
         Date now = new Date();
-        Date expiryDate = new Date(now.getTime() + jwtExpirationInMs);
+        Date expiryDate = new Date(now.getTime() + accessTokenExpirationInMs);
+
         return Jwts.builder()
                 .subject(userPrincipal.getUsername())
+                .claim("role", roles)
+                .issuedAt(now)
+                .expiration(expiryDate)
+                .signWith(getSigningKey())
+                .compact();
+    }
+
+    public String generateAccessToken(String username, String role) {
+        Date now = new Date();
+        Date expiryDate = new Date(now.getTime() + accessTokenExpirationInMs);
+
+        return Jwts.builder()
+                .subject(username)
+                .claim("role", role)
+                .issuedAt(now)
+                .expiration(expiryDate)
+                .signWith(getSigningKey())
+                .compact();
+    }
+
+    public String generateRefreshToken(String username) {
+        Date now = new Date();
+        Date expiryDate = new Date(now.getTime() + refreshTokenExpirationInMs);
+
+        return Jwts.builder()
+                .subject(username)
                 .issuedAt(now)
                 .expiration(expiryDate)
                 .signWith(getSigningKey())
@@ -54,6 +97,20 @@ public class JwtTokenProvider {
             return true;
         } catch (JwtException | IllegalArgumentException e) {
             return false;
+        }
+    }
+
+    public long getRemainingExpirationInMs(String token) {
+        try {
+            Claims claims = Jwts.parser()
+                    .verifyWith(getSigningKey())
+                    .build()
+                    .parseSignedClaims(token)
+                    .getPayload();
+            long diff = claims.getExpiration().getTime() - System.currentTimeMillis();
+            return Math.max(0, diff);
+        } catch (Exception e) {
+            return 0;
         }
     }
 }

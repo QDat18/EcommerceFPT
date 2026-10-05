@@ -13,6 +13,9 @@ public class OrderResponse {
     private Long customerId;
     private BigDecimal totalAmount;
     private OrderStatus status;
+    private LocalDateTime paidAt;
+    private String paymentReference;
+    private String paymentMethod;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private List<OrderItemResponse> items;

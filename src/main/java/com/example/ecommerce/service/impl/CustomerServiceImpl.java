@@ -4,18 +4,24 @@ import com.example.ecommerce.dto.request.customer.CreateCustomerRequest;
 import com.example.ecommerce.dto.request.customer.UpdateCustomerRequest;
 import com.example.ecommerce.dto.response.CustomerResponse;
 import com.example.ecommerce.entity.Customer;
+import com.example.ecommerce.entity.User;
+import com.example.ecommerce.enums.Role;
 import com.example.ecommerce.exception.DataConstraintException;
 import com.example.ecommerce.exception.DuplicateResourceException;
 import com.example.ecommerce.exception.ResourceNotFoundException;
 import com.example.ecommerce.mapper.CustomerMapper;
 import com.example.ecommerce.repository.CustomerRepository;
 import com.example.ecommerce.repository.OrderRepository;
+import com.example.ecommerce.repository.UserRepository;
 import com.example.ecommerce.service.CustomerService;
+import com.example.ecommerce.service.RefreshTokenService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 @Service
 @RequiredArgsConstructor
@@ -24,11 +30,12 @@ public class CustomerServiceImpl implements CustomerService {
     private final CustomerRepository customerRepository;
     private final CustomerMapper customerMapper;
     private final OrderRepository orderRepository;
+    private final UserRepository userRepository;
+    private final RefreshTokenService refreshTokenService;
 
     @Override
     @Transactional
     public CustomerResponse createCustomer(CreateCustomerRequest request) {
-        // Check email da ton tai chua
         if (customerRepository.existsByEmail(request.getEmail())) {
             throw new DuplicateResourceException("Email " + request.getEmail() + " da duoc dung");
         }
@@ -40,11 +47,39 @@ public class CustomerServiceImpl implements CustomerService {
     @Override
     @Transactional
     public CustomerResponse updateCustomer(Long id, UpdateCustomerRequest request) {
-        // tim kiem khach hang
-        Customer customer = customerRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Khong tim thay khach hang co ID: " + id));
+        return updateCustomer(id, request, null);
+    }
 
-        customerMapper.updateEntity(customer, request);
+    @Override
+    @Transactional
+    public CustomerResponse updateCustomer(Long id, UpdateCustomerRequest request, String currentUsername) {
+        Customer customer = customerRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy khách hàng có ID: " + id));
+
+        User actor = StringUtils.hasText(currentUsername) ? userRepository.findByUsername(currentUsername).orElse(null) : null;
+        if (actor != null && actor.getRole() == Role.USER) {
+            if (customer.getUser() == null || !customer.getUser().getId().equals(actor.getId())) {
+                throw new AccessDeniedException("Bạn không có quyền cập nhật thông tin khách hàng này.");
+            }
+        }
+
+        if (request.getName() != null) {
+            customer.setName(request.getName());
+        }
+        if (request.getPhone() != null) {
+            customer.setPhone(request.getPhone());
+        }
+
+        // Chỉ ADMIN mới có quyền thay đổi status (ACTIVE/INACTIVE)
+        if (request.getStatus() != null && actor != null && actor.getRole() == Role.ADMIN) {
+            customer.setStatus(request.getStatus());
+            if (customer.getUser() != null) {
+                customer.getUser().setStatus(request.getStatus());
+                userRepository.save(customer.getUser());
+                refreshTokenService.deleteByUsername(customer.getUser().getUsername());
+            }
+        }
+
         Customer updatedCustomer = customerRepository.save(customer);
         return customerMapper.toResponse(updatedCustomer);
     }
@@ -52,13 +87,54 @@ public class CustomerServiceImpl implements CustomerService {
     @Override
     @Transactional(readOnly = true)
     public CustomerResponse getCustomerById(Long id) {
+        return getCustomerById(id, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CustomerResponse getCustomerById(Long id, String currentUsername) {
         Customer customer = customerRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Khong tim thay khach hang co ID: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy khách hàng có ID: " + id));
+
+        if (StringUtils.hasText(currentUsername)) {
+            User user = userRepository.findByUsername(currentUsername).orElse(null);
+            if (user != null && user.getRole() == Role.USER) {
+                if (customer.getUser() == null || !customer.getUser().getId().equals(user.getId())) {
+                    throw new AccessDeniedException("Bạn không có quyền truy cập thông tin khách hàng này.");
+                }
+            }
+        }
+
         return customerMapper.toResponse(customer);
     }
 
-    @Transactional(readOnly = true)
     @Override
+    @Transactional(readOnly = true)
+    public CustomerResponse getMyProfile(String username) {
+        Customer customer = customerRepository.findByUserUsername(username)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy hồ sơ khách hàng cho tài khoản: " + username));
+        return customerMapper.toResponse(customer);
+    }
+
+    @Override
+    @Transactional
+    public CustomerResponse updateMyProfile(UpdateCustomerRequest request, String username) {
+        Customer customer = customerRepository.findByUserUsername(username)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy hồ sơ khách hàng cho tài khoản: " + username));
+
+        if (request.getName() != null) {
+            customer.setName(request.getName());
+        }
+        if (request.getPhone() != null) {
+            customer.setPhone(request.getPhone());
+        }
+
+        Customer savedCustomer = customerRepository.save(customer);
+        return customerMapper.toResponse(savedCustomer);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Page<CustomerResponse> getAllCustomers(Pageable pageable) {
         return customerRepository.findAll(pageable)
                 .map(customerMapper::toResponse);
@@ -68,16 +144,24 @@ public class CustomerServiceImpl implements CustomerService {
     @Transactional
     public void deleteCustomer(Long id) {
         Customer customer = customerRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Khong tim thay khach hang co ID: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy khách hàng có ID: " + id));
 
         if (orderRepository.existsByCustomerId(id)) {
-            // Neu da co lich su don hang: Chuyen sang INACTIVE (Soft Delete) de bao toan du lieu
             if ("INACTIVE".equalsIgnoreCase(customer.getStatus())) {
-                throw new DataConstraintException("Khach hang nay da bi vo hieu hoa (INACTIVE) truoc do.");
+                throw new DataConstraintException("Khách hàng đã ở trạng thái INACTIVE");
             }
             customer.setStatus("INACTIVE");
+            if (customer.getUser() != null) {
+                customer.getUser().setStatus("INACTIVE");
+                userRepository.save(customer.getUser());
+                refreshTokenService.deleteByUsername(customer.getUser().getUsername());
+            }
+            customerRepository.save(customer);
         } else {
-            // Neu chua tung phat sinh don hang: Xoa hoan toan khoi Database (Hard Delete)
+            if (customer.getUser() != null) {
+                refreshTokenService.deleteByUsername(customer.getUser().getUsername());
+                userRepository.delete(customer.getUser());
+            }
             customerRepository.delete(customer);
         }
     }

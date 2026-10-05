@@ -1,0 +1,61 @@
+<div style="font-family: Arial, Helvetica, sans-serif; padding: 20px;">
+    <table width="100%" cellpadding="0" cellspacing="0">
+        <tr>
+            <td width="50%">
+                <h1 style="color: #d9534f;">HÓA ĐƠN</h1>
+                <p>
+                    Hóa đơn #: {{invoiceNumber}}<br />
+                    Ngày tạo: {{orderDate}}<br />
+                    Thanh toán: {{approvalDate}}
+                </p>
+            </td>
+            <td width="50%" align="right">
+                <h2>Atelier E-Commerce</h2>
+                <p>
+                    123 Đường FPT<br />
+                    TP. Hà Nội, Việt Nam<br />
+                    contact@atelier.com
+                </p>
+            </td>
+        </tr>
+    </table>
+    <br /><br />
+    <table width="100%" cellpadding="0" cellspacing="0">
+        <tr>
+            <td>
+                <h3>Khách hàng:</h3>
+                <p>
+                    {{customerName}}<br />
+                    {{customerEmail}}<br />
+                    {{companyName}}<br />
+                    {{taxCode}}
+                </p>
+            </td>
+        </tr>
+    </table>
+    <br /><br />
+    <table width="100%" cellpadding="8" cellspacing="0" border="1" style="border-collapse: collapse;">
+        <tr style="background-color: #f5f5f5; font-weight: bold;">
+            <td>Sản phẩm</td>
+            <td align="right">Số lượng</td>
+            <td align="right">Đơn giá</td>
+            <td align="right">Thành tiền</td>
+        </tr>
+        {{items}}
+        <tr>
+            <td colspan="3" align="right"><b>TỔNG CỘNG:</b></td>
+            <td align="right"><b><font color="#d9534f">{{totalAmount}} VND</font></b></td>
+        </tr>
+    </table>
+    <br /><br />
+    <table width="100%">
+        <tr>
+            <td width="60%">
+                <p><i>Cảm ơn quý khách đã mua sắm tại Atelier!</i></p>
+            </td>
+            <td width="40%" align="center">
+                <i>Hóa đơn này được xác nhận bởi Hệ thống E-Commerce</i>
+            </td>
+        </tr>
+    </table>
+</div>

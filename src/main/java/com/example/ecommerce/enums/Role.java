@@ -2,5 +2,6 @@ package com.example.ecommerce.enums;
 
 public enum Role {
     ADMIN,
-    USER
+    USER,
+    PRODUCT_OWNER
 }

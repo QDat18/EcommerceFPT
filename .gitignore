@@ -31,3 +31,8 @@ bin/
 
 ### macOS ###
 .DS_Store
+
+# Local secrets (only the template is versioned)
+.env
+.env.*
+!.env.example

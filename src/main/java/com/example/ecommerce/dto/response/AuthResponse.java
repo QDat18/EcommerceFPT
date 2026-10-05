@@ -1,19 +1,21 @@
 package com.example.ecommerce.dto.response;
 
-import lombok.AllArgsConstructor;
-import lombok.Data;
+import lombok.*;
 
 @Data
+@Builder
+@NoArgsConstructor
 @AllArgsConstructor
-public class AuthResponse{
-    public String accessToken;
-    public String tokenType = "Bearer";
-    public String username;
-    public String role;
-
-    public AuthResponse(String accessToken, String username, String role){
-        this.accessToken = accessToken;
-        this.username = username;
-        this.role = role;
-    }
+public class AuthResponse {
+    private String accessToken;
+    private String refreshToken;
+    private String tokenType;
+    private Long userId;
+    private String username;
+    private String role;
+    private Long customerId;
+    private String fullName;
+    private String email;
+    private String phone;
+    private String status;
 }

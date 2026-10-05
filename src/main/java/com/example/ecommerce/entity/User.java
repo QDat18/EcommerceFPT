@@ -30,6 +30,10 @@ public class User {
     @Column(nullable = false, length=20)
     private Role role;
 
+    @Builder.Default
+    @Column(nullable = false, length = 20)
+    private String status = "ACTIVE";
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

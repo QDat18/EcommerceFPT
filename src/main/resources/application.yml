@@ -1,13 +1,35 @@
 spring:
+  config:
+    import: optional:file:.env[.properties]
   application:
     name: ecommerce
+  mail:
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: ${MAIL_SMTP_AUTH:false}
+      mail.smtp.starttls.enable: ${MAIL_SMTP_STARTTLS:false}
+      mail.smtp.starttls.required: ${MAIL_SMTP_STARTTLS_REQUIRED:false}
+      mail.smtp.ssl.checkserveridentity: true
+      mail.debug: false
+      mail.smtp.connectiontimeout: 10000
+      mail.smtp.timeout: 10000
+      mail.smtp.writetimeout: 10000
 
   # ---- Database connection ----
-  # Fill in once you've added your JDBC driver dependency in build.gradle.
   datasource:
-     url: jdbc:postgresql://localhost:5432/ecommerce_db
-     username: root
-     password: password
+    url: jdbc:postgresql://localhost:5432/ecommerce_db
+    username: root
+    password: password
+
+  # ---- Redis configuration ----
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 2000ms
 
   jpa:
     # Required by the assignment: schema is managed by Liquibase, not Hibernate.
@@ -30,11 +52,25 @@ spring:
     multipart:
       max-file-size: 50MB
       max-request-size: 50MB
+
   # ---- Liquibase ----
-  # Runs automatically on application startup.
   liquibase:
     enabled: true
     change-log: classpath:db/changelog/db.changelog-master.yaml
+
+app:
+  notification:
+    email-enabled: ${MAIL_ENABLED:false}
+    from: ${MAIL_FROM:}
+  payment:
+    # Demo only: set DEMO_PAYMENT_ENABLED=false outside the test environment.
+    demo-enabled: ${DEMO_PAYMENT_ENABLED:true}
+  jwt:
+    secret: ${JWT_SECRET:YyK6OQ602fHn/pejGJCV0GuRUhkY5+w5oZgXEwjWTBmtTBUMdj4pkeqarUFf9W48Dn0FLcmhX9clVklAyYjhPQ==}
+    # 15 phut = 15 * 60 * 1000 = 900000 ms
+    access-token-expiration: ${JWT_ACCESS_EXPIRATION:900000}
+    # 7 ngay = 7 * 24 * 60 * 60 * 1000 = 604800000 ms
+    refresh-token-expiration: ${JWT_REFRESH_EXPIRATION:604800000}
 
 server:
   port: 8080

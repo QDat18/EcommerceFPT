@@ -7,6 +7,9 @@ import lombok.*;
 import java.util.List;
 
 @Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
 public class CreateOrderRequest {
     @NotNull(message = "ID khach hang khong duoc de trong")
     private Long customerId;

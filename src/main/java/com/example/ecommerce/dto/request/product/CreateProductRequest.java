@@ -9,6 +9,8 @@ public class CreateProductRequest {
     @NotBlank(message = "Ten san pham khong duoc de trong")
     private String name;
 
+    private String category;
+
     @Positive(message = "Gia san pham phai lon hon 0")
     @DecimalMin(value="0.01", message="Gia san pham phai lon hon 0")
     private BigDecimal price;
@@ -18,4 +20,6 @@ public class CreateProductRequest {
     private Integer stock;
 
     private String status;
+
+    private Long ownerId;
 }
