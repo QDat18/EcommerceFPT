@@ -1,7 +1,6 @@
 package com.example.ecommerce.controller;
 
 import com.example.ecommerce.config.JwtTokenProvider;
-import com.example.ecommerce.service.InvoiceService;
 import com.example.ecommerce.service.OrderService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,10 +23,7 @@ public class OrderControllerTest {
     private OrderService orderService;
 
     @MockitoBean
-    private InvoiceService invoiceService;
-
-    @MockitoBean
-    private com.example.ecommerce.service.DemoPaymentService demoPaymentService;
+    private com.example.ecommerce.service.TokenBlacklistService tokenBlacklistService;
 
     @MockitoBean
     private JwtTokenProvider jwtTokenProvider;

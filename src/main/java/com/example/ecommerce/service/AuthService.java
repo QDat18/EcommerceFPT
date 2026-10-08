@@ -114,7 +114,7 @@ public class AuthService {
         String reqRefreshToken = request.getRefreshToken();
 
         // 1. Kiem tra tinh hop le cua chu ky & han dung Refresh Token
-        if (!jwtTokenProvider.validateToken(reqRefreshToken)) {
+        if (!jwtTokenProvider.validateRefreshToken(reqRefreshToken)) {
             throw new TokenRefreshException("Refresh token khong hop le hoac da het han!");
         }
 

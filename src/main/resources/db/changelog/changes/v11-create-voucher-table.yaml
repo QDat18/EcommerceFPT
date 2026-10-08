@@ -1,0 +1,64 @@
+databaseChangeLog:
+  - changeSet:
+      id: "v11-create-voucher-table"
+      author: "antigravity"
+      changes:
+        - createTable:
+            tableName: "voucher"
+            columns:
+              - column:
+                  name: "id"
+                  type: "BIGINT"
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: "code"
+                  type: "VARCHAR(50)"
+                  constraints:
+                    nullable: false
+                    unique: true
+              - column:
+                  name: "discount_percentage"
+                  type: "DECIMAL(5, 2)"
+              - column:
+                  name: "discount_amount"
+                  type: "DECIMAL(19, 2)"
+              - column:
+                  name: "max_usage"
+                  type: "INT"
+                  defaultValueNumeric: 100
+              - column:
+                  name: "current_usage"
+                  type: "INT"
+                  defaultValueNumeric: 0
+              - column:
+                  name: "valid_from"
+                  type: "TIMESTAMP"
+              - column:
+                  name: "valid_to"
+                  type: "TIMESTAMP"
+              - column:
+                  name: "is_active"
+                  type: "BOOLEAN"
+                  defaultValueBoolean: true
+              - column:
+                  name: "created_at"
+                  type: "TIMESTAMP"
+                  defaultValueComputed: "CURRENT_TIMESTAMP"
+
+  - changeSet:
+      id: "v12-add-voucher-to-order"
+      author: "antigravity"
+      changes:
+        - addColumn:
+            tableName: "orders"
+            columns:
+              - column:
+                  name: "voucher_code"
+                  type: "VARCHAR(50)"
+              - column:
+                  name: "discount_amount"
+                  type: "DECIMAL(19, 2)"
+                  defaultValueNumeric: 0

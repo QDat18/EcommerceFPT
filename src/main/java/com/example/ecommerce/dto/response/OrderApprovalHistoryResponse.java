@@ -10,6 +10,8 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 public class OrderApprovalHistoryResponse {
+    public String getChangedBy() { return username; }
+    public String getReason() { return note; }
     private Long id;
     private Long orderId;
     private String username;

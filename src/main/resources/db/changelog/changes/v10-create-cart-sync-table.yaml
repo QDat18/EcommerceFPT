@@ -1,0 +1,35 @@
+databaseChangeLog:
+  - changeSet:
+      id: "v10-create-cart-sync-table"
+      author: "antigravity"
+      changes:
+        - createTable:
+            tableName: "shopping_cart"
+            columns:
+              - column:
+                  name: "id"
+                  type: "BIGINT"
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: "customer_email"
+                  type: "VARCHAR(255)"
+                  constraints:
+                    nullable: false
+              - column:
+                  name: "cart_data_json"
+                  type: "TEXT"
+              - column:
+                  name: "is_reminded"
+                  type: "BOOLEAN"
+                  defaultValueBoolean: false
+              - column:
+                  name: "created_at"
+                  type: "TIMESTAMP"
+                  defaultValueComputed: "CURRENT_TIMESTAMP"
+              - column:
+                  name: "updated_at"
+                  type: "TIMESTAMP"
+                  defaultValueComputed: "CURRENT_TIMESTAMP"

@@ -1,0 +1,9 @@
+# Merge with docker-compose.yml; intended for a frontend developer's own local machine.
+# docker compose -f docker-compose.yml -f docker-compose.fe.yml up -d
+services:
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+    restart: unless-stopped

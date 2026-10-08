@@ -1,0 +1,19 @@
+spring:
+  liquibase:
+    contexts: demo
+app:
+  notification:
+    backoff-base: 5s
+  payment:
+    timeout: 1m
+    demo-enabled: ${DEMO_PAYMENT_ENABLED:true}
+  demo:
+    fail-after-paid: ${DEMO_FAIL_AFTER_PAID:false}
+    dashboard:
+      delay:
+        revenueToday: ${DEMO_DELAY_REVENUE:0ms}
+        orderCountByStatus: ${DEMO_DELAY_STATUS:0ms}
+        top5Products: ${DEMO_DELAY_TOP5:0ms}
+        lowStockProducts: ${DEMO_DELAY_STOCK:0ms}
+      fail: []
+    admin-password: ${DEMO_ADMIN_PASSWORD:}

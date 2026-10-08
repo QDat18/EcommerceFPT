@@ -17,4 +17,6 @@ public class CreateOrderRequest {
     @NotEmpty(message = "Don hang phai co it nhat 1 san pham")
     @Valid
     private List<OrderItemRequest> items;
+
+    private String voucherCode;
 }

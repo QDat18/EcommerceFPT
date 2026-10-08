@@ -7,6 +7,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
+import java.util.List;
 
 public interface ProductService {
     ProductResponse createProduct(CreateProductRequest request);
@@ -16,6 +17,8 @@ public interface ProductService {
     ProductResponse updateProduct(Long id, UpdateProductRequest request, String currentUsername);
 
     ProductResponse getProductById(Long id);
+    List<ProductResponse> getSimilarProducts(Long id);
+    List<ProductResponse> getFrequentlyBoughtTogether(Long id);
     Page<ProductResponse> getAllProducts(Pageable pageable);
 
     void deleteProduct(Long id);

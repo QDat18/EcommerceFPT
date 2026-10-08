@@ -39,6 +39,7 @@ public class PurchaseTicketServiceImpl implements PurchaseTicketService {
     private final OrderApprovalHistoryRepository orderApprovalHistoryRepository;
     private final OrderMapper orderMapper;
     private final OrderNotificationService orderNotificationService;
+    private final com.example.ecommerce.service.OrderStateTransitionService states;
 
     @Override
     @Transactional
@@ -130,19 +131,14 @@ public class PurchaseTicketServiceImpl implements PurchaseTicketService {
         // Kiểm tra Order: Nếu tất cả các ticket của đơn hàng đều đã APPROVED -> Chuyển đơn sang CONFIRMED
         List<PurchaseTicket> allTickets = purchaseTicketRepository.findByOrderId(order.getId());
         boolean allApproved = allTickets.stream().allMatch(t -> t.getStatus() == TicketStatus.APPROVED);
-        if (allApproved) {
-            order.setStatus(OrderStatus.CONFIRMED);
-            orderRepository.save(order);
-            orderNotificationService.record(order, OrderStatus.CONFIRMED, false);
-        }
-
+        // Ticket approval does not confirm an unpaid order. Only ADMIN confirms after PAID.
         // Ghi lại lịch sử phê duyệt
         OrderApprovalHistory history = OrderApprovalHistory.builder()
                 .order(order)
                 .username(poUsername)
                 .role(Role.PRODUCT_OWNER.name())
                 .previousStatus(order.getStatus() == OrderStatus.CONFIRMED ? OrderStatus.PENDING : order.getStatus())
-                .newStatus(allApproved ? OrderStatus.CONFIRMED : OrderStatus.PENDING)
+                .newStatus(order.getStatus())
                 .action("PO_APPROVE_TICKET")
                 .note("Product Owner (" + poUsername + ") đã phê duyệt ticket: " + ticket.getTicketCode() +
                         (StringUtils.hasText(ticket.getPoNote()) ? " | Ghi chú: " + ticket.getPoNote() : ""))
@@ -177,19 +173,8 @@ public class PurchaseTicketServiceImpl implements PurchaseTicketService {
 
         // Một ticket bị từ chối làm toàn bộ đơn kết thúc. Hoàn toàn bộ phần giữ kho đúng một lần.
         OrderStatus prevStatus = order.getStatus();
-        order.setStatus(OrderStatus.REJECTED);
+        states.transition(order, OrderStatus.REJECTED, "PO_REJECT_TICKET", poUsername);
         orderRepository.save(order);
-
-        LocalDateTime now = LocalDateTime.now();
-        if (order.getItems() != null) {
-            for (OrderItem orderItem : order.getItems()) {
-                Product product = orderItem.getProduct();
-                if (product != null) {
-                    product.setStock(product.getStock() + orderItem.getQuantity());
-                    product.setUpdatedAt(now);
-                }
-            }
-        }
 
         // Đóng các ticket còn lại để không thể tiếp tục duyệt trên một đơn đã bị từ chối.
         for (PurchaseTicket relatedTicket : purchaseTicketRepository.findByOrderId(order.getId())) {
@@ -246,7 +231,7 @@ public class PurchaseTicketServiceImpl implements PurchaseTicketService {
 
         // Chuyển trạng thái đơn hàng sang RETURNED
         OrderStatus prevStatus = order.getStatus();
-        order.setStatus(OrderStatus.RETURNED);
+        states.transition(order, OrderStatus.RETURNED, "PO_RETURN_TICKET", poUsername);
         orderRepository.save(order);
 
         // Ghi lại lịch sử trả lại
@@ -292,7 +277,8 @@ public class PurchaseTicketServiceImpl implements PurchaseTicketService {
         // Tính lại trạng thái từ toàn bộ ticket, không ghi đè RETURNED của PO khác.
         boolean stillHasReturnedTicket = purchaseTicketRepository.findByOrderId(order.getId()).stream()
                 .anyMatch(t -> t.getStatus() == TicketStatus.RETURNED);
-        order.setStatus(stillHasReturnedTicket ? OrderStatus.RETURNED : OrderStatus.PENDING);
+        if (!stillHasReturnedTicket && order.getStatus() == OrderStatus.RETURNED)
+            states.transition(order, OrderStatus.PENDING, "USER_RESUBMIT_TICKET", userUsername);
         orderRepository.save(order);
 
         // Ghi lại lịch sử khách hàng nộp lại

@@ -14,4 +14,7 @@ public interface ProductRepository  extends JpaRepository<Product, Long>, JpaSpe
 
     // loc theo status
     Page<Product> findByStatus(String status, Pageable pageable);
+
+    // Gợi ý sản phẩm tương tự
+    java.util.List<Product> findTop5ByCategoryAndIdNotAndStatus(String category, Long id, String status);
 }

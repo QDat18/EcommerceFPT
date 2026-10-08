@@ -5,7 +5,7 @@ import lombok.*;
 import java.math.BigDecimal;
 
 @Entity
-@Table(name = "order_item")
+@Table(name = "order_item", uniqueConstraints = @UniqueConstraint(name = "UK_ORDER_ITEM_ORDER_PRODUCT", columnNames = {"order_id", "product_id"}))
 @Getter
 @Setter
 @NoArgsConstructor

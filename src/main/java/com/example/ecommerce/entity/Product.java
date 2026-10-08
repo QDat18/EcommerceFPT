@@ -27,6 +27,9 @@ public class Product {
     @Column(nullable = false, length = 100)
     private String category = ProductCategories.OTHER;
 
+    @Column(name = "image_url", length = 2048)
+    private String imageUrl;
+
     @Column(nullable = false, precision = 19, scale = 2)
     private BigDecimal price;
 

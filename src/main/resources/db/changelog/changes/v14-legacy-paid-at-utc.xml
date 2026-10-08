@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+ <property name="legacyPaidAtZone" value="Asia/Ho_Chi_Minh"/>
+ <changeSet id="req02-legacy-payment-timestamps-utc" author="codex">
+  <sql><![CDATA[
+   ALTER TABLE orders ADD COLUMN paid_at_before_utc TIMESTAMP;
+   UPDATE orders SET paid_at_before_utc=paid_at,
+       paid_at=(paid_at AT TIME ZONE '${legacyPaidAtZone}') AT TIME ZONE 'UTC' WHERE paid_at IS NOT NULL;
+  ]]></sql>
+ </changeSet>
+</databaseChangeLog>

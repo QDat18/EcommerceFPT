@@ -30,4 +30,6 @@ public interface OrderService {
     OrderResponse updateOrderStatus(Long id, UpdateOrderStatusRequest request, String currentUsername);
 
     List<OrderApprovalHistoryResponse> getOrderApprovalHistory(Long orderId, String currentUsername);
+
+    OrderResponse cancelOrderByUser(Long orderId, String currentUsername);
 }

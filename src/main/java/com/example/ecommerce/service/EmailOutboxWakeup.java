@@ -18,7 +18,7 @@ public class EmailOutboxWakeup {
         worker.drainAsync();
     }
 
-    @Scheduled(fixedDelay = 30000)
+    @Scheduled(fixedDelay = 10000)
     public void retryPending() {
         worker.drainAsync();
     }

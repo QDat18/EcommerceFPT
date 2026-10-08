@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+  <changeSet id="req01-merge-legacy-items" author="codex">
+    <sql><![CDATA[
+      WITH grouped AS (SELECT order_id, product_id, min(id) keep_id, sum(quantity) qty, sum(subtotal) amount
+        FROM order_item GROUP BY order_id, product_id HAVING count(*) > 1)
+      UPDATE order_item i SET quantity=g.qty, subtotal=g.amount FROM grouped g WHERE i.id=g.keep_id;
+      DELETE FROM order_item i USING order_item first
+        WHERE i.order_id=first.order_id AND i.product_id=first.product_id AND i.id > first.id;
+    ]]></sql>
+    <addUniqueConstraint tableName="order_item" columnNames="order_id,product_id" constraintName="UK_ORDER_ITEM_ORDER_PRODUCT"/>
+  </changeSet>
+</databaseChangeLog>

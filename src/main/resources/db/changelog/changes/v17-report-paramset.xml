@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+ <changeSet id="req04-report-paramset" author="codex">
+  <sql><![CDATA[
+   CREATE TABLE report_definition(code VARCHAR(50) PRIMARY KEY,name VARCHAR(255) NOT NULL,template_path VARCHAR(255) NOT NULL);
+   CREATE TABLE report_param(report_code VARCHAR(50) NOT NULL REFERENCES report_definition(code),name VARCHAR(50) NOT NULL,data_type VARCHAR(20) NOT NULL,required BOOLEAN NOT NULL,format VARCHAR(50),range_start VARCHAR(50),max_days INT,lookup_sql VARCHAR(500),position INT NOT NULL,PRIMARY KEY(report_code,name));
+   INSERT INTO report_definition VALUES('RPT_REVENUE_DAILY','Báo cáo doanh thu theo ngày','reports/revenue-daily.jrxml');
+   INSERT INTO report_param VALUES('RPT_REVENUE_DAILY','fromDate','DATE',true,'yyyy-MM-dd',null,null,null,1);
+   INSERT INTO report_param VALUES('RPT_REVENUE_DAILY','toDate','DATE',true,'yyyy-MM-dd','fromDate',92,null,2);
+   INSERT INTO report_param VALUES('RPT_REVENUE_DAILY','customerId','LONG',false,null,null,null,'SELECT count(*) FROM customer WHERE id=?',3);
+  ]]></sql>
+ </changeSet>
+ <changeSet id="req04-extension-min-amount" author="codex">
+  <sql>INSERT INTO report_param VALUES('RPT_REVENUE_DAILY','minAmount','DECIMAL',false,null,null,null,null,4)</sql>
+ </changeSet>
+</databaseChangeLog>

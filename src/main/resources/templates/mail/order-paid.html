@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org"><head><meta charset="UTF-8"/></head>
+<body style="font-family:Arial,sans-serif;color:#222">
+<p>Xin chào <span th:text="${customerName}">Khách hàng</span>,</p>
+<p>Đơn hàng #<span th:text="${orderId}"></span> đã được thanh toán lúc <span th:text="${paidAt}"></span> (UTC+7).</p>
+<table style="border-collapse:collapse;width:100%" border="1" cellpadding="8">
+<thead><tr><th>Sản phẩm</th><th>SL</th><th>Đơn giá</th><th>Thành tiền</th></tr></thead>
+<tbody><tr th:each="item : ${items}"><td th:text="${item.name}"></td><td th:text="${item.quantity}"></td>
+<td th:text="${item.unitPrice}"></td><td th:text="${item.subtotal}"></td></tr></tbody>
+</table><p><strong>Tổng thanh toán: <span th:text="${total}"></span></strong></p>
+</body></html>

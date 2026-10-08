@@ -7,6 +7,7 @@ import com.example.ecommerce.entity.UserNotification;
 import com.example.ecommerce.enums.OrderStatus;
 import com.example.ecommerce.exception.ResourceNotFoundException;
 import com.example.ecommerce.repository.UserNotificationRepository;
+import com.example.ecommerce.service.render.OrderNotificationContent;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
@@ -27,9 +28,12 @@ public class OrderNotificationService {
     private final UserNotificationRepository notifications;
     private final JdbcTemplate jdbc;
     private final ApplicationEventPublisher events;
+    private final OrderNotificationContent contentRenderer;
 
     @Value("${app.notification.email-enabled:false}")
     private boolean emailEnabled;
+    @Value("${app.notification.legacy-order-emails:false}")
+    private boolean legacyOrderEmails;
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void record(Order order, OrderStatus status, boolean created) {
@@ -38,14 +42,7 @@ public class OrderNotificationService {
 
         Customer customer = order.getCustomer();
         String key = "order-" + order.getId() + "-" + UUID.randomUUID();
-        String title = switch (status) {
-            case PENDING -> "Đã đặt hàng thành công";
-            case CONFIRMED -> "Đơn hàng đã được xác nhận";
-            case REJECTED -> "Đơn hàng bị từ chối";
-            case CANCELLED -> "Đơn hàng đã bị hủy";
-            default -> throw new IllegalArgumentException("Unsupported notification status: " + status);
-        };
-        String message = title + " · Đơn hàng #" + order.getId() + ".";
+        var content = contentRenderer.render(order, status);
         LocalDateTime now = LocalDateTime.now();
 
         if (customer.getUser() != null) {
@@ -53,20 +50,18 @@ public class OrderNotificationService {
             notification.setUser(customer.getUser());
             notification.setOrder(order);
             notification.setEventKey(key);
-            notification.setTitle(title);
-            notification.setMessage(message);
+            notification.setTitle(content.title());
+            notification.setMessage(content.message());
             notification.setCreatedAt(now);
             notifications.save(notification);
         }
 
         String email = customer.getEmail();
-        if (emailEnabled && StringUtils.hasText(email) && email.contains("@")
+        if (emailEnabled && legacyOrderEmails && StringUtils.hasText(email) && email.contains("@")
                 && !email.toLowerCase().endsWith("@ecommerce.local")) {
             jdbc.update("INSERT INTO email_outbox (event_key, recipient, subject, body, status, attempts, next_attempt_at, created_at) "
                             + "VALUES (?, ?, ?, ?, 'PENDING', 0, ?, ?)",
-                    key, email.trim(), title + " #" + order.getId(),
-                    "Xin chào " + customer.getName() + ",\n\n" + message
-                            + "\nBạn có thể xem chi tiết đơn hàng trong tài khoản của mình.\n\nAtelier",
+                    key, email.trim(), content.subject(), content.body(),
                     now, now);
             events.publishEvent(new EmailQueuedEvent());
         }

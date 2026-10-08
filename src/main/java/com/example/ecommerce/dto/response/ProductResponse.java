@@ -1,5 +1,6 @@
 package com.example.ecommerce.dto.response;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -8,10 +9,14 @@ import java.time.LocalDateTime;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class ProductResponse {
+public class ProductResponse implements java.io.Serializable {
+    private static final long serialVersionUID = 1L;
     private Long id;
     private String name;
     private String category;
+
+    @Schema(description = "Đường dẫn ảnh sản phẩm; null nếu chưa có ảnh.", example = "https://cdn.example.com/products/iphone-16.jpg")
+    private String imageUrl;
     private BigDecimal price;
     private Integer stock;
     private String status;

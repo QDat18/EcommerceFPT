@@ -14,6 +14,7 @@ public class OrderItemRequest {
     private Long productId;
 
     @NotNull(message = "So luong khong duoc de trong")
+    @jakarta.validation.constraints.Max(99)
     @Min(value=1)
     @Positive(message = "So luong phai lon hon 0")
     private Integer quantity;

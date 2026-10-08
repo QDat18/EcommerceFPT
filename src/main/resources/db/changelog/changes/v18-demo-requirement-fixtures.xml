@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+ <changeSet id="requirement-demo-fixtures" author="codex" context="@demo">
+  <sql><![CDATA[
+   INSERT INTO customer(id,name,email,status) VALUES(1,'Nguyễn Văn An','an.nguyen@example.com','ACTIVE'),(2,'Trần Thị Bình','binh.tran@example.com','ACTIVE') ON CONFLICT DO NOTHING;
+   INSERT INTO product(id,name,price,stock,status,version,category) VALUES
+    (10,'iPhone 16 128GB',22990000,10,'ACTIVE',0,'OTHER'),(20,'Ốp lưng iPhone 16',190000,100,'ACTIVE',0,'OTHER'),
+    (30,'AirPods Pro 2',5990000,0,'ACTIVE',0,'OTHER'),(40,'iPhone 13',13990000,5,'INACTIVE',0,'OTHER') ON CONFLICT DO NOTHING;
+   INSERT INTO orders(id,customer_id,total_amount,status,version,paid_at,created_at) VALUES
+    (201,1,45980000,'COMPLETED',0,'2026-10-01 03:00',CURRENT_TIMESTAMP),
+    (202,2,190000,'COMPLETED',0,'2026-10-01 23:30',CURRENT_TIMESTAMP),
+    (203,1,22990000,'CONFIRMED',0,'2026-10-03 01:15',CURRENT_TIMESTAMP),
+    (204,2,5990000,'CANCELLED',0,'2026-10-03 02:00',CURRENT_TIMESTAMP),
+    (205,2,380000,'AWAITING_PAYMENT',0,null,CURRENT_TIMESTAMP) ON CONFLICT DO NOTHING;
+   INSERT INTO order_item(order_id,product_id,quantity,unit_price,subtotal) VALUES
+    (201,10,2,22990000,45980000),(202,20,1,190000,190000),(203,10,1,22990000,22990000),
+    (204,30,1,5990000,5990000),(205,20,2,190000,380000) ON CONFLICT DO NOTHING;
+   SELECT setval(pg_get_serial_sequence('customer','id'),greatest((SELECT coalesce(max(id),1) FROM customer),1),true);
+   SELECT setval(pg_get_serial_sequence('product','id'),greatest((SELECT coalesce(max(id),1) FROM product),1),true);
+   SELECT setval(pg_get_serial_sequence('orders','id'),greatest((SELECT coalesce(max(id),1) FROM orders),1),true);
+  ]]></sql>
+ </changeSet>
+</databaseChangeLog>

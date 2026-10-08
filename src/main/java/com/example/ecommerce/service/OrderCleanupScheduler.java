@@ -25,6 +25,7 @@ public class OrderCleanupScheduler {
     private final OrderRepository orderRepository;
     private final ProductRepository productRepository;
     private final OrderNotificationService orderNotificationService;
+    private final OrderStateTransitionService states;
 
     // Quét đơn hàng quá hạn mỗi 10 phút (đơn PENDING hoặc RETURNED quá 24 giờ chưa xử lý)
     @Scheduled(fixedRate = 600000)
@@ -43,18 +44,9 @@ public class OrderCleanupScheduler {
 
         log.info("Bắt đầu xử lý hủy {} đơn hàng quá hạn chưa thanh toán/chưa duyệt...", expiredOrders.getNumberOfElements());
         for (Order order : expiredOrders.getContent()) {
-            order.setStatus(OrderStatus.CANCELLED);
-
-            // Hoàn lại số lượng tồn kho cho các sản phẩm
-            if (order.getItems() != null) {
-                for (OrderItem item : order.getItems()) {
-                    Product product = item.getProduct();
-                    if (product != null) {
-                        product.setStock(product.getStock() + item.getQuantity());
-                        productRepository.save(product);
-                    }
-                }
-            }
+            order = orderRepository.findForPayment(order.getId()).orElseThrow();
+            if (order.getStatus() != OrderStatus.PENDING && order.getStatus() != OrderStatus.RETURNED) continue;
+            states.transition(order, OrderStatus.CANCELLED, "ORDER_EXPIRED", "SYSTEM");
             orderRepository.save(order);
             orderNotificationService.record(order, OrderStatus.CANCELLED, false);
             log.info("Đã tự động hủy đơn hàng ID: {} do quá hạn 24 giờ", order.getId());

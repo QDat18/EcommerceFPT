@@ -9,6 +9,7 @@ import java.util.List;
 @Data
 @Builder
 public class OrderResponse {
+    public Long getOrderId() { return id; }
     private Long id;
     private Long customerId;
     private BigDecimal totalAmount;
@@ -18,5 +19,7 @@ public class OrderResponse {
     private String paymentMethod;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    private String voucherCode;
+    private BigDecimal discountAmount;
     private List<OrderItemResponse> items;
 }

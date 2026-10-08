@@ -21,8 +21,8 @@ spring:
   # ---- Database connection ----
   datasource:
     url: jdbc:postgresql://localhost:5432/ecommerce_db
-    username: root
-    password: password
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:}
 
   # ---- Redis configuration ----
   data:
@@ -57,16 +57,41 @@ spring:
   liquibase:
     enabled: true
     change-log: classpath:db/changelog/db.changelog-master.yaml
+    parameters:
+      legacyPaidAtZone: ${LEGACY_PAID_AT_ZONE:Asia/Ho_Chi_Minh}
 
 app:
+  cloudinary:
+    cloud-name: ${CLOUDINARY_CLOUD_NAME:}
+    api-key: ${CLOUDINARY_API_KEY:}
+    api-secret: ${CLOUDINARY_API_SECRET:}
+    folder: ${CLOUDINARY_FOLDER:ecommerce/products}
+  product-images:
+    directory: ${PRODUCT_IMAGE_DIRECTORY:uploads/products}
+  cache:
+    reference:
+      enabled: ${REFERENCE_CACHE_ENABLED:true}
+      ttl: ${REFERENCE_CACHE_TTL:5m}
+      max-entries: 128
+  executors:
+    dashboard:
+      core-size: 4
+      max-size: 4
+      queue-capacity: 50
+  dashboard:
+    part-timeout: 1500ms
   notification:
+    backoff-base: 1m
     email-enabled: ${MAIL_ENABLED:false}
     from: ${MAIL_FROM:}
   payment:
-    # Demo only: set DEMO_PAYMENT_ENABLED=false outside the test environment.
-    demo-enabled: ${DEMO_PAYMENT_ENABLED:true}
+    hmac-secret: ${PAYMENT_HMAC_SECRET:}
+    timeout: 15m
+    base-url: ${PAYMENT_BASE_URL:http://localhost:8080}
+    # Requires the demo profile as well as this flag.
+    demo-enabled: ${DEMO_PAYMENT_ENABLED:false}
   jwt:
-    secret: ${JWT_SECRET:YyK6OQ602fHn/pejGJCV0GuRUhkY5+w5oZgXEwjWTBmtTBUMdj4pkeqarUFf9W48Dn0FLcmhX9clVklAyYjhPQ==}
+    secret: ${JWT_SECRET:}
     # 15 phut = 15 * 60 * 1000 = 900000 ms
     access-token-expiration: ${JWT_ACCESS_EXPIRATION:900000}
     # 7 ngay = 7 * 24 * 60 * 60 * 1000 = 604800000 ms
@@ -74,3 +99,12 @@ app:
 
 server:
   port: 8080
+
+logging:
+  pattern:
+    level: "%5p [traceId=%X{traceId}]"
+
+vnpay:
+  tmnCode: ${VNPAY_TMN_CODE:}
+  hashSecret: ${VNPAY_HASH_SECRET:}
+  returnUrl: ${VNPAY_RETURN_URL:http://localhost:8080/api/payment/vnpay-return}

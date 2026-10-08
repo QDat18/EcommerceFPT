@@ -12,6 +12,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import java.security.Principal;
 
 @RestController
 @RequestMapping("/api/customers")
@@ -31,15 +32,15 @@ public class CustomerController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<CustomerResponse> updateCustomer(
             @PathVariable Long id,
-            @Valid @RequestBody UpdateCustomerRequest request) {
-        CustomerResponse response = customerService.updateCustomer(id, request);
+            @Valid @RequestBody UpdateCustomerRequest request, Principal principal) {
+        CustomerResponse response = customerService.updateCustomer(id, request, principal.getName());
         return ResponseEntity.ok(response);
     }
 
     @GetMapping("/{id}")
     @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
-    public ResponseEntity<CustomerResponse> getCustomerById(@PathVariable Long id) {
-        return ResponseEntity.ok(customerService.getCustomerById(id));
+    public ResponseEntity<CustomerResponse> getCustomerById(@PathVariable Long id, Principal principal) {
+        return ResponseEntity.ok(customerService.getCustomerById(id, principal.getName()));
     }
 
     @GetMapping

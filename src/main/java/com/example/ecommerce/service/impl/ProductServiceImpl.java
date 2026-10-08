@@ -119,6 +119,36 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     @Transactional(readOnly = true)
+    public List<ProductResponse> getSimilarProducts(Long id) {
+        Product product = productRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm có ID: " + id));
+
+        return productRepository.findTop5ByCategoryAndIdNotAndStatus(product.getCategory(), id, "ACTIVE")
+                .stream()
+                .map(productMapper::toResponse)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ProductResponse> getFrequentlyBoughtTogether(Long id) {
+        Product product = productRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm có ID: " + id));
+
+        List<Long> frequentIds = orderItemRepository.findFrequentlyBoughtWithProductId(id, org.springframework.data.domain.PageRequest.of(0, 4));
+        if (frequentIds.isEmpty()) {
+            return getSimilarProducts(id);
+        }
+
+        List<Product> products = productRepository.findAllById(frequentIds);
+        return products.stream()
+                .filter(p -> "ACTIVE".equalsIgnoreCase(p.getStatus()))
+                .map(productMapper::toResponse)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Page<ProductResponse> getAllProducts(Pageable pageable) {
         return productRepository.findAll(pageable)
                 .map(productMapper::toResponse);

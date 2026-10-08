@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+ <changeSet id="req03-template-reference" author="codex">
+  <sql><![CDATA[
+   ALTER TABLE email_outbox ADD COLUMN template VARCHAR(50), ADD COLUMN reference_id BIGINT;
+   UPDATE email_outbox SET template='LEGACY',reference_id=id;
+   ALTER TABLE email_outbox ALTER COLUMN template SET NOT NULL, ALTER COLUMN reference_id SET NOT NULL;
+   ALTER TABLE email_outbox ADD CONSTRAINT UK_EMAIL_OUTBOX_TPL_REF UNIQUE(template,reference_id);
+   CREATE INDEX IDX_EMAIL_OUTBOX_STATUS_NEXT ON email_outbox(status,next_attempt_at);
+   ALTER SEQUENCE email_outbox_id_seq RENAME TO SEQ_EMAIL_OUTBOX;
+   ALTER TABLE email_outbox ALTER COLUMN template SET DEFAULT 'LEGACY', ALTER COLUMN reference_id SET DEFAULT nextval('seq_email_outbox');
+   ALTER TABLE email_outbox ALTER COLUMN body TYPE TEXT;
+   ALTER TABLE email_outbox RENAME CONSTRAINT email_outbox_pkey TO PK_EMAIL_OUTBOX;
+  ]]></sql>
+ </changeSet>
+</databaseChangeLog>

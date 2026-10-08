@@ -4,6 +4,7 @@ import io.jsonwebtoken.*;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
 import lombok.Getter;
+import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
@@ -18,7 +19,7 @@ import java.util.stream.Collectors;
 @Getter
 public class JwtTokenProvider {
 
-    @Value("${app.jwt.secret:YyK6OQ602fHn/pejGJCV0GuRUhkY5+w5oZgXEwjWTBmtTBUMdj4pkeqarUFf9W48Dn0FLcmhX9clVklAyYjhPQ==}")
+    @Value("${app.jwt.secret:}")
     private String jwtSecret;
 
     @Value("${app.jwt.access-token-expiration:900000}")
@@ -26,6 +27,14 @@ public class JwtTokenProvider {
 
     @Value("${app.jwt.refresh-token-expiration:604800000}")
     private long refreshTokenExpirationInMs;
+
+    @PostConstruct
+    public void validateConfiguration() {
+        if (jwtSecret == null || jwtSecret.isBlank()) {
+            throw new IllegalStateException("JWT_SECRET must be configured");
+        }
+        getSigningKey();
+    }
 
     private SecretKey getSigningKey() {
         byte[] keyBytes = Decoders.BASE64.decode(jwtSecret);
@@ -48,6 +57,7 @@ public class JwtTokenProvider {
         return Jwts.builder()
                 .subject(userPrincipal.getUsername())
                 .claim("role", roles)
+                .claim("token_type", "ACCESS")
                 .issuedAt(now)
                 .expiration(expiryDate)
                 .signWith(getSigningKey())
@@ -61,6 +71,7 @@ public class JwtTokenProvider {
         return Jwts.builder()
                 .subject(username)
                 .claim("role", role)
+                .claim("token_type", "ACCESS")
                 .issuedAt(now)
                 .expiration(expiryDate)
                 .signWith(getSigningKey())
@@ -73,6 +84,8 @@ public class JwtTokenProvider {
 
         return Jwts.builder()
                 .subject(username)
+                .claim("token_type", "REFRESH")
+                .id(java.util.UUID.randomUUID().toString())
                 .issuedAt(now)
                 .expiration(expiryDate)
                 .signWith(getSigningKey())
@@ -95,6 +108,25 @@ public class JwtTokenProvider {
                     .build()
                     .parseSignedClaims(token);
             return true;
+        } catch (JwtException | IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    public boolean validateAccessToken(String token) {
+        return validateTokenType(token, "ACCESS");
+    }
+
+    public boolean validateRefreshToken(String token) {
+        return validateTokenType(token, "REFRESH");
+    }
+
+    private boolean validateTokenType(String token, String expectedType) {
+        try {
+            Claims claims = Jwts.parser().verifyWith(getSigningKey()).build()
+                    .parseSignedClaims(token).getPayload();
+            return expectedType.equals(claims.get("token_type", String.class))
+                    && claims.getSubject() != null && !claims.getSubject().isBlank();
         } catch (JwtException | IllegalArgumentException e) {
             return false;
         }

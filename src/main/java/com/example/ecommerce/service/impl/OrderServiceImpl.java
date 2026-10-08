@@ -17,9 +17,10 @@ import com.example.ecommerce.repository.OrderRepository;
 import com.example.ecommerce.repository.ProductRepository;
 import com.example.ecommerce.repository.PurchaseTicketRepository;
 import com.example.ecommerce.repository.UserRepository;
-import com.example.ecommerce.service.OrderService;
 import com.example.ecommerce.service.OrderNotificationService;
+import com.example.ecommerce.service.OrderService;
 import com.example.ecommerce.service.PurchaseTicketService;
+import com.example.ecommerce.service.VoucherService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -32,6 +33,8 @@ import org.springframework.util.StringUtils;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -47,6 +50,9 @@ public class OrderServiceImpl implements OrderService {
     private final PurchaseTicketService purchaseTicketService;
     private final OrderMapper orderMapper;
     private final OrderNotificationService orderNotificationService;
+    private final VoucherService voucherService;
+    private final com.example.ecommerce.service.OrderStateTransitionService states;
+    private final com.example.ecommerce.repository.OrderStatusHistoryRepository statusHistory;
 
     @Override
     @Transactional
@@ -57,18 +63,124 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional
     public OrderResponse createOrder(CreateOrderRequest request, String currentUsername) {
-        Customer customer;
-        User currentUser = null;
+        User currentUser = findCurrentUser(currentUsername);
+        Customer customer = resolveCustomer(request, currentUser);
 
-        if (StringUtils.hasText(currentUsername)) {
+        Order order = Order.builder()
+                .customer(customer)
+                .status(OrderStatus.PENDING)
+                .totalAmount(BigDecimal.ZERO)
+                .build();
+
+        BigDecimal totalAmount = addItemsAndReserveStock(order, request.getItems());
+        totalAmount = applyVoucher(order, request.getVoucherCode(), totalAmount);
+
+        order.setTotalAmount(totalAmount);
+        Order savedOrder = orderRepository.save(order);
+
+        // Tự động khởi tạo Ticket gửi đến Product Owner của sản phẩm trong đơn hàng
+        purchaseTicketService.createTicketsForOrder(savedOrder, currentUser,
+                "Khách hàng tạo đơn hàng mới, gửi yêu cầu duyệt tới Product Owner");
+
+        recordOrderCreation(savedOrder, currentUser, customer);
+
+        orderNotificationService.record(savedOrder, OrderStatus.PENDING, true);
+
+        return orderMapper.toResponse(savedOrder);
+    }
+
+    @Override
+    @Transactional
+    public OrderResponse updateOrderStatus(Long id, OrderStatus newStatus) {
+        UpdateOrderStatusRequest request = UpdateOrderStatusRequest.builder()
+                .status(newStatus)
+                .note("Cập nhật trạng thái đơn hàng sang: " + newStatus)
+                .build();
+        return updateOrderStatus(id, request, null);
+    }
+
+    @Override
+    @Transactional
+    public OrderResponse updateOrderStatus(Long id, UpdateOrderStatusRequest request, String currentUsername) {
+        User currentUser = requireStatusEditor(currentUsername);
+
+        Order order = orderRepository.findForPayment(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng có ID: " + id));
+
+        OrderStatus currentStatus = order.getStatus();
+        OrderStatus newStatus = request.getStatus();
+
+        validateStatusChange(order, currentStatus, request);
+
+        states.transition(order, newStatus, request.getNote(), currentUsername);
+        Order updatedOrder = orderRepository.save(order);
+        synchronizeTicketsForAdminOverride(updatedOrder, newStatus, currentUsername);
+
+        recordStatusChange(updatedOrder, currentUser, currentUsername, currentStatus, request);
+
+        orderNotificationService.record(updatedOrder, newStatus, false);
+
+        return orderMapper.toResponse(updatedOrder);
+    }
+
+    @Override
+    @Transactional
+    public OrderResponse cancelOrderByUser(Long orderId, String currentUsername) {
+        Order order = orderRepository.findForPayment(orderId)
+                .orElseThrow(() -> new ResourceNotFoundException("Đơn hàng không tồn tại: " + orderId));
+
+        User currentUser = null;
+        if (currentUsername != null) {
             currentUser = userRepository.findByUsername(currentUsername).orElse(null);
         }
 
+        // Verify ownership
+        boolean isAdmin = currentUser != null && currentUser.getRole() == Role.ADMIN;
+        if (!isAdmin && (currentUser == null || !order.getCustomer().getUser().getId().equals(currentUser.getId()))) {
+            throw new AccessDeniedException("Bạn không có quyền hủy đơn hàng này.");
+        }
+
+        OrderStatus currentStatus = order.getStatus();
+        if (currentStatus != OrderStatus.PENDING) {
+            throw new DataConstraintException("Chỉ có thể hủy đơn hàng đang chờ duyệt. Vui lòng liên hệ Admin.");
+        }
+
+        states.transition(order, OrderStatus.CANCELLED, "USER_CANCELLED", currentUsername);
+        Order updatedOrder = orderRepository.save(order);
+        synchronizeTicketsForAdminOverride(updatedOrder, OrderStatus.CANCELLED, currentUsername);
+
+        // Save history
+        OrderApprovalHistory history = OrderApprovalHistory.builder()
+                .order(updatedOrder)
+                .user(currentUser)
+                .username(currentUsername)
+                .role(currentUser != null ? currentUser.getRole().name() : "USER")
+                .previousStatus(currentStatus)
+                .newStatus(OrderStatus.CANCELLED)
+                .action("CANCEL")
+                .note("Người mua tự hủy đơn hàng")
+                .build();
+        orderApprovalHistoryRepository.save(history);
+
+        orderNotificationService.record(updatedOrder, OrderStatus.CANCELLED, false);
+
+        return orderMapper.toResponse(updatedOrder);
+    }
+
+    private User findCurrentUser(String currentUsername) {
+        return StringUtils.hasText(currentUsername)
+                ? userRepository.findByUsername(currentUsername).orElse(null) : null;
+    }
+
+    private Customer resolveCustomer(CreateOrderRequest request, User currentUser) {
+        Customer customer;
         if (request.getCustomerId() != null) {
             customer = customerRepository.findById(request.getCustomerId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy khách hàng có ID: " + request.getCustomerId()));
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "Không tìm thấy khách hàng có ID: " + request.getCustomerId()));
 
-            // Kiểm tra bảo mật: Nếu là tài khoản USER thông thường, không được phép tạo đơn bằng customerId của người khác
+            // Kiểm tra bảo mật: Nếu là tài khoản USER thông thường, không được phép tạo đơn
+            // bằng customerId của người khác
             if (currentUser != null && currentUser.getRole() == Role.USER) {
                 if (customer.getUser() != null && !customer.getUser().getId().equals(currentUser.getId())) {
                     throw new DataConstraintException("Bạn không có quyền tạo đơn hàng cho khách hàng khác.");
@@ -101,50 +213,81 @@ public class OrderServiceImpl implements OrderService {
             throw new DataConstraintException("Khách hàng này đã bị vô hiệu hóa (INACTIVE), không thể tạo đơn hàng.");
         }
 
-        Order order = Order.builder()
-                .customer(customer)
-                .status(OrderStatus.PENDING)
-                .totalAmount(BigDecimal.ZERO)
-                .build();
+        return customer;
+    }
 
+    private BigDecimal addItemsAndReserveStock(Order order, List<OrderItemRequest> items) {
         BigDecimal totalAmount = BigDecimal.ZERO;
 
-        for (OrderItemRequest itemReq : request.getItems()) {
-            Product product = productRepository.findById(itemReq.getProductId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm có ID: " + itemReq.getProductId()));
+        Map<Long, Integer> merged = new java.util.LinkedHashMap<>();
+        for (OrderItemRequest item : items) {
+            com.example.ecommerce.service.OrderItemService.validateQuantity(item.getQuantity());
+            int quantity = merged.getOrDefault(item.getProductId(), 0) + item.getQuantity();
+            if (quantity > 99) throw new com.example.ecommerce.exception.BusinessRuleException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "QUANTITY_LIMIT_EXCEEDED", "Số lượng sau khi gộp vượt 99");
+            merged.put(item.getProductId(), quantity);
+        }
+        items = merged.entrySet().stream().map(e -> OrderItemRequest.builder().productId(e.getKey()).quantity(e.getValue()).build()).toList();
+        List<Long> productIds = items.stream()
+                .map(OrderItemRequest::getProductId)
+                .toList();
 
-            if (!"ACTIVE".equalsIgnoreCase(product.getStatus())) {
-                throw new DataConstraintException("Sản phẩm '" + product.getName() + "' hiện không được kích hoạt (INACTIVE).");
-            }
+        List<Product> products = productRepository.findAllById(productIds);
+        Map<Long, Product> productMap = products.stream()
+                .collect(Collectors.toMap(Product::getId, p -> p));
 
-            if (product.getStock() < itemReq.getQuantity()) {
-                throw new DataConstraintException("Sản phẩm '" + product.getName() + "' không đủ số lượng tồn kho. Còn lại: "
-                        + product.getStock() + ", Yêu cầu: " + itemReq.getQuantity());
-            }
-
-            BigDecimal unitPrice = product.getPrice();
-            BigDecimal subtotal = unitPrice.multiply(BigDecimal.valueOf(itemReq.getQuantity()));
-
-            OrderItem orderItem = OrderItem.builder()
-                    .product(product)
-                    .quantity(itemReq.getQuantity())
-                    .unitPrice(unitPrice)
-                    .subtotal(subtotal)
-                    .build();
-
+        for (OrderItemRequest itemReq : items) {
+            Product product = productMap.get(itemReq.getProductId());
+            validateRequestedProduct(product, itemReq);
+            OrderItem orderItem = buildOrderItem(product, itemReq);
             order.addOrderItem(orderItem);
-            totalAmount = totalAmount.add(subtotal);
+            totalAmount = totalAmount.add(orderItem.getSubtotal());
 
             // Trừ tồn kho sản phẩm (Optimistic Locking & Dirty checking)
             product.setStock(product.getStock() - itemReq.getQuantity());
         }
+        return totalAmount;
+    }
 
-        order.setTotalAmount(totalAmount);
-        Order savedOrder = orderRepository.save(order);
+    private void validateRequestedProduct(Product product, OrderItemRequest itemReq) {
+        if (product == null) {
+            throw new ResourceNotFoundException("Không tìm thấy sản phẩm có ID: " + itemReq.getProductId());
+        }
+        com.example.ecommerce.service.OrderItemService.requireActive(product);
+        if (product.getStock() < itemReq.getQuantity()) throw new com.example.ecommerce.exception.BusinessRuleException(
+                org.springframework.http.HttpStatus.CONFLICT, "INSUFFICIENT_STOCK",
+                "Sản phẩm " + product.getId() + " chỉ còn " + product.getStock() + ", yêu cầu " + itemReq.getQuantity());
 
-        // Tự động khởi tạo Ticket gửi đến Product Owner của sản phẩm trong đơn hàng
-        purchaseTicketService.createTicketsForOrder(savedOrder, currentUser, "Khách hàng tạo đơn hàng mới, gửi yêu cầu duyệt tới Product Owner");
+    }
 
+    private OrderItem buildOrderItem(Product product, OrderItemRequest itemReq) {
+        BigDecimal unitPrice = product.getPrice();
+        BigDecimal subtotal = unitPrice.multiply(BigDecimal.valueOf(itemReq.getQuantity()));
+        return OrderItem.builder()
+                .product(product)
+                .quantity(itemReq.getQuantity())
+                .unitPrice(unitPrice)
+                .subtotal(subtotal)
+                .build();
+    }
+
+    private BigDecimal applyVoucher(Order order, String voucherCode, BigDecimal totalAmount) {
+        // Apply voucher if present
+        if (voucherCode != null && !voucherCode.isBlank()) {
+            Voucher voucher = voucherService.reserveVoucher(voucherCode, totalAmount);
+            BigDecimal discount = voucherService.calculateDiscount(voucher, totalAmount);
+            totalAmount = totalAmount.subtract(discount);
+            if (totalAmount.compareTo(BigDecimal.ZERO) < 0) {
+                totalAmount = BigDecimal.ZERO;
+            }
+            order.setVoucherCode(voucher.getCode());
+            order.setDiscountAmount(discount);
+        }
+
+        return totalAmount;
+    }
+
+    private void recordOrderCreation(Order savedOrder, User currentUser, Customer customer) {
         // Ghi lại lịch sử tạo đơn hàng (Audit Log)
         OrderApprovalHistory initialHistory = OrderApprovalHistory.builder()
                 .order(savedOrder)
@@ -157,40 +300,28 @@ public class OrderServiceImpl implements OrderService {
                 .note("Đơn hàng mới được tạo thành công, đã phát hành ticket chờ Product Owner duyệt.")
                 .build();
         orderApprovalHistoryRepository.save(initialHistory);
-
-        orderNotificationService.record(savedOrder, OrderStatus.PENDING, true);
-
-        return orderMapper.toResponse(savedOrder);
     }
 
-    @Override
-    @Transactional
-    public OrderResponse updateOrderStatus(Long id, OrderStatus newStatus) {
-        UpdateOrderStatusRequest request = UpdateOrderStatusRequest.builder()
-                .status(newStatus)
-                .note("Cập nhật trạng thái đơn hàng sang: " + newStatus)
-                .build();
-        return updateOrderStatus(id, request, null);
-    }
-
-    @Override
-    @Transactional
-    public OrderResponse updateOrderStatus(Long id, UpdateOrderStatusRequest request, String currentUsername) {
-        // Kiểm tra phân quyền: Tuyệt đối không cho phép PRODUCT_OWNER cập nhật trực tiếp trạng thái đơn hàng
+    private User requireStatusEditor(String currentUsername) {
+        // Kiểm tra phân quyền: Tuyệt đối không cho phép PRODUCT_OWNER cập nhật trực
+        // tiếp trạng thái đơn hàng
         User currentUser = null;
         if (StringUtils.hasText(currentUsername)) {
             currentUser = userRepository.findByUsername(currentUsername).orElse(null);
             if (currentUser != null && currentUser.getRole() == Role.PRODUCT_OWNER) {
-                throw new AccessDeniedException("Product Owner không được phép cập nhật trực tiếp trạng thái đơn hàng. Bắt buộc phải xử lý thông qua PO Ticket.");
+                throw new AccessDeniedException(
+                        "Product Owner không được phép cập nhật trực tiếp trạng thái đơn hàng. Bắt buộc phải xử lý thông qua PO Ticket.");
             }
         }
 
-        Order order = orderRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng có ID: " + id));
+        return currentUser;
+    }
 
-        OrderStatus currentStatus = order.getStatus();
+    private void validateStatusChange(Order order, OrderStatus currentStatus, UpdateOrderStatusRequest request) {
         OrderStatus newStatus = request.getStatus();
-
+        if (newStatus == OrderStatus.PAID || newStatus == OrderStatus.AWAITING_PAYMENT)
+            throw new com.example.ecommerce.exception.BusinessRuleException(org.springframework.http.HttpStatus.CONFLICT,
+                    "INVALID_ORDER_TRANSITION", "Chỉ checkout/callback được chuyển trạng thái thanh toán");
         if (order.getPaidAt() != null && newStatus == OrderStatus.CANCELLED) {
             throw new DataConstraintException("Không thể hủy đơn đã thanh toán. Cần quy trình hoàn tiền riêng.");
         }
@@ -199,29 +330,15 @@ public class OrderServiceImpl implements OrderService {
         validateStatusTransition(currentStatus, newStatus);
 
         // Bắt buộc phải có lý do/ghi chú khi từ chối hoặc trả lại đơn hàng
-        if ((newStatus == OrderStatus.REJECTED || newStatus == OrderStatus.RETURNED) && !StringUtils.hasText(request.getNote())) {
+        if ((newStatus == OrderStatus.REJECTED || newStatus == OrderStatus.RETURNED)
+                && !StringUtils.hasText(request.getNote())) {
             throw new DataConstraintException("Vui lòng cung cấp lý do/ghi chú khi " +
                     (newStatus == OrderStatus.REJECTED ? "từ chối" : "trả lại") + " đơn hàng.");
         }
+    }
 
-        // Nếu chuyển sang CANCELLED hoặc REJECTED: hoàn trả lại tồn kho cho từng sản phẩm
-        if (newStatus == OrderStatus.CANCELLED || newStatus == OrderStatus.REJECTED) {
-            LocalDateTime now = LocalDateTime.now();
-            if (order.getItems() != null) {
-                for (OrderItem orderItem : order.getItems()) {
-                    Product product = orderItem.getProduct();
-                    if (product != null) {
-                        product.setStock(product.getStock() + orderItem.getQuantity());
-                        product.setUpdatedAt(now);
-                    }
-                }
-            }
-        }
-
-        order.setStatus(newStatus);
-        Order updatedOrder = orderRepository.save(order);
-        synchronizeTicketsForAdminOverride(updatedOrder, newStatus, currentUsername);
-
+    private void recordStatusChange(Order updatedOrder, User currentUser, String currentUsername, OrderStatus currentStatus, UpdateOrderStatusRequest request) {
+        OrderStatus newStatus = request.getStatus();
         String actionName = switch (newStatus) {
             case CONFIRMED -> "APPROVE";
             case REJECTED -> "REJECT";
@@ -229,36 +346,28 @@ public class OrderServiceImpl implements OrderService {
             case COMPLETED -> "COMPLETE";
             case CANCELLED -> "CANCEL";
             case PENDING -> "RESUBMIT";
+            case AWAITING_PAYMENT -> "CHECKOUT";
+            case PAID -> "PAYMENT_SUCCESS";
         };
 
         // Ghi lại lịch sử phê duyệt / chuyển đổi trạng thái
         OrderApprovalHistory history = OrderApprovalHistory.builder()
                 .order(updatedOrder)
                 .user(currentUser)
-                .username(currentUser != null ? currentUser.getUsername() : (currentUsername != null ? currentUsername : "SYSTEM"))
+                .username(currentUser != null ? currentUser.getUsername()
+                        : (currentUsername != null ? currentUsername : "SYSTEM"))
                 .role(currentUser != null ? currentUser.getRole().name() : "SYSTEM")
                 .previousStatus(currentStatus)
                 .newStatus(newStatus)
                 .action(actionName)
-                .note(StringUtils.hasText(request.getNote()) ? request.getNote() : "Chuyển trạng thái từ " + currentStatus + " sang " + newStatus)
+                .note(StringUtils.hasText(request.getNote()) ? request.getNote()
+                        : "Chuyển trạng thái từ " + currentStatus + " sang " + newStatus)
                 .build();
         orderApprovalHistoryRepository.save(history);
-
-        orderNotificationService.record(updatedOrder, newStatus, false);
-
-        return orderMapper.toResponse(updatedOrder);
     }
 
     private void validateStatusTransition(OrderStatus current, OrderStatus next) {
-        boolean isValid = switch (current) {
-            case PENDING -> next == OrderStatus.CONFIRMED || next == OrderStatus.REJECTED || next == OrderStatus.RETURNED || next == OrderStatus.CANCELLED;
-            case RETURNED -> next == OrderStatus.PENDING || next == OrderStatus.CANCELLED;
-            case CONFIRMED -> next == OrderStatus.COMPLETED || next == OrderStatus.CANCELLED;
-            case COMPLETED, CANCELLED, REJECTED -> false;
-        };
-        if (!isValid) {
-            throw new DataConstraintException("Không được phép chuyển trạng thái đơn hàng từ " + current + " sang " + next);
-        }
+        states.requireAllowed(current, next);
     }
 
     private void synchronizeTicketsForAdminOverride(Order order, OrderStatus newStatus, String username) {
@@ -348,7 +457,8 @@ public class OrderServiceImpl implements OrderService {
         }
 
         if (status != null) {
-            return orderRepository.findByCustomerIdAndStatus(customer.getId(), status, pageable).map(orderMapper::toResponse);
+            return orderRepository.findByCustomerIdAndStatus(customer.getId(), status, pageable)
+                    .map(orderMapper::toResponse);
         }
         return orderRepository.findByCustomerId(customer.getId(), pageable).map(orderMapper::toResponse);
     }
@@ -369,19 +479,11 @@ public class OrderServiceImpl implements OrderService {
             }
         }
 
-        List<OrderApprovalHistory> histories = orderApprovalHistoryRepository.findByOrderIdOrderByCreatedAtDesc(orderId);
-        return histories.stream()
-                .map(h -> OrderApprovalHistoryResponse.builder()
-                        .id(h.getId())
-                        .orderId(h.getOrder().getId())
-                        .username(h.getUsername())
-                        .role(h.getRole())
-                        .previousStatus(h.getPreviousStatus())
-                        .newStatus(h.getNewStatus())
-                        .action(h.getAction())
-                        .note(h.getNote())
-                        .createdAt(h.getCreatedAt())
-                        .build())
-                .toList();
+        return statusHistory.findByOrderIdOrderByCreatedAtAscIdAsc(orderId).stream()
+                .map(h -> OrderApprovalHistoryResponse.builder().id(h.getId()).orderId(orderId)
+                        .username(h.getChangedBy()).role("SYSTEM".equals(h.getChangedBy()) ? "SYSTEM" : "USER")
+                        .previousStatus(h.getPreviousStatus()).newStatus(h.getNewStatus()).action(h.getReason()).note(h.getReason())
+                        .createdAt(java.time.LocalDateTime.ofInstant(h.getCreatedAt(), java.time.ZoneId.of("Asia/Ho_Chi_Minh"))).build()).toList();
+
     }
 }
