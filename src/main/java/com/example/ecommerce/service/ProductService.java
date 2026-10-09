@@ -25,6 +25,6 @@ public interface ProductService {
     void deleteProduct(Long id, String currentUsername);
 
     @Transactional(readOnly = true)
-    Page<ProductResponse> searchProducts(String keyword, String status, String categories,
+    Page<ProductResponse> searchProducts(String keyword, String status, List<Long> categoryIds,
                                          BigDecimal minPrice, BigDecimal maxPrice, Boolean inStock, Pageable pageable);
 }

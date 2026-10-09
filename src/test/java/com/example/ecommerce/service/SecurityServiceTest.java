@@ -79,7 +79,7 @@ class SecurityServiceTest {
         ProductRepository products = mock(ProductRepository.class);
         UserRepository users = mock(UserRepository.class);
         ProductServiceImpl service = new ProductServiceImpl(products, mock(ProductMapper.class),
-                mock(OrderItemRepository.class), users);
+                mock(CategoryService.class), mock(OrderItemRepository.class), users);
         Product product = Product.builder().id(1L).name("Product").build();
         User admin = User.builder().id(9L).username("admin").role(Role.ADMIN).build();
         User po = User.builder().id(2L).username("po").role(Role.PRODUCT_OWNER).build();
@@ -88,6 +88,7 @@ class SecurityServiceTest {
         when(users.findByUsername("admin")).thenReturn(Optional.of(admin));
         when(users.findById(2L)).thenReturn(Optional.of(po));
         UpdateProductRequest request = new UpdateProductRequest();
+        request.setName("Product");
         request.setOwnerId(2L);
         service.updateProduct(1L, request, "admin");
         assertSame(po, product.getOwner());

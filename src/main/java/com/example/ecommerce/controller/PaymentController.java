@@ -26,7 +26,7 @@ public class PaymentController {
     private final DemoPaymentService demoPaymentService;
     private final VNPayService vnPayService;
 
-    @Operation(summary = "Demo thanh toán", description = "Demo thanh toán cho đơn hàng đã được duyệt (CONFIRMED).", security = @SecurityRequirement(name = "bearerAuth"))
+    @Operation(summary = "Demo thanh toán", description = "Demo thanh toán cho đơn hàng đang chờ thanh toán (AWAITING_PAYMENT).", security = @SecurityRequirement(name = "bearerAuth"))
     @PostMapping("/orders/{id}/pay")
     @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
     public ResponseEntity<OrderResponse> payOrder(

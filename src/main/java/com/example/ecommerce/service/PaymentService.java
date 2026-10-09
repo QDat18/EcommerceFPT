@@ -25,6 +25,8 @@ public class PaymentService {
         Long orderId=payments.findOrderId(request.paymentId()).orElseThrow(()->new ResourceNotFoundException("Không tìm thấy payment"));
         Order order=orders.findForPayment(orderId).orElseThrow(()->new ResourceNotFoundException("Không tìm thấy đơn hàng"));
         Payment payment=payments.findById(request.paymentId()).orElseThrow();
+        if(order.getPaymentMethod()!=null && !"MOCK".equals(order.getPaymentMethod()))
+            throw new BusinessRuleException(HttpStatus.CONFLICT,"PAYMENT_METHOD_MISMATCH","Giao dịch này không sử dụng cổng thanh toán demo chung.");
         if(!orderId.equals(request.orderId())) throw new BusinessRuleException(HttpStatus.BAD_REQUEST,"PAYMENT_ORDER_MISMATCH","Payment không thuộc đơn hàng");
         if(request.amount().compareTo(payment.getAmount())!=0 || request.amount().compareTo(order.getTotalAmount())!=0)
             throw new BusinessRuleException(HttpStatus.BAD_REQUEST,"AMOUNT_MISMATCH","Số tiền không khớp");

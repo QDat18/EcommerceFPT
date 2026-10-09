@@ -110,6 +110,16 @@ public class OrderServiceImpl implements OrderService {
         OrderStatus currentStatus = order.getStatus();
         OrderStatus newStatus = request.getStatus();
 
+        if (currentUser != null && currentUser.getRole() == Role.PRODUCT_OWNER
+                && !((currentStatus == OrderStatus.PENDING && newStatus == OrderStatus.CANCELLED)
+                || (currentStatus == OrderStatus.PAID && newStatus == OrderStatus.CONFIRMED)
+                || (currentStatus == OrderStatus.CONFIRMED && newStatus == OrderStatus.COMPLETED))) {
+            if (newStatus != OrderStatus.CANCELLED && newStatus != OrderStatus.CONFIRMED && newStatus != OrderStatus.COMPLETED)
+                throw new AccessDeniedException("Product Owner chỉ được hủy, xác nhận hoặc hoàn thành đơn.");
+            throw new com.example.ecommerce.exception.BusinessRuleException(org.springframework.http.HttpStatus.CONFLICT,
+                    "INVALID_ORDER_TRANSITION", "Không được chuyển " + currentStatus + " sang " + newStatus);
+        }
+
         validateStatusChange(order, currentStatus, request);
 
         states.transition(order, newStatus, request.getNote(), currentUsername);
@@ -303,14 +313,14 @@ public class OrderServiceImpl implements OrderService {
     }
 
     private User requireStatusEditor(String currentUsername) {
-        // Kiểm tra phân quyền: Tuyệt đối không cho phép PRODUCT_OWNER cập nhật trực
-        // tiếp trạng thái đơn hàng
+        // ADMIN and PRODUCT_OWNER are authorized by the controller. Keep legacy
+        // internal calls without a principal; reject other authenticated roles.
         User currentUser = null;
         if (StringUtils.hasText(currentUsername)) {
             currentUser = userRepository.findByUsername(currentUsername).orElse(null);
-            if (currentUser != null && currentUser.getRole() == Role.PRODUCT_OWNER) {
+            if (currentUser == null || (currentUser.getRole() != Role.ADMIN && currentUser.getRole() != Role.PRODUCT_OWNER)) {
                 throw new AccessDeniedException(
-                        "Product Owner không được phép cập nhật trực tiếp trạng thái đơn hàng. Bắt buộc phải xử lý thông qua PO Ticket.");
+                        "Bạn không có quyền duyệt đơn hàng.");
             }
         }
 
@@ -377,13 +387,13 @@ public class OrderServiceImpl implements OrderService {
                 case CONFIRMED -> {
                     if (ticket.getStatus() == com.example.ecommerce.enums.TicketStatus.PENDING) {
                         ticket.setStatus(com.example.ecommerce.enums.TicketStatus.APPROVED);
-                        ticket.setPoNote("Được Admin " + username + " phê duyệt trực tiếp trên đơn hàng.");
+                        ticket.setPoNote("Được người xử lý " + username + " phê duyệt trực tiếp trên đơn hàng.");
                     }
                 }
                 case RETURNED -> {
                     if (ticket.getStatus() == com.example.ecommerce.enums.TicketStatus.PENDING) {
                         ticket.setStatus(com.example.ecommerce.enums.TicketStatus.RETURNED);
-                        ticket.setPoNote("Admin " + username + " trả lại đơn hàng để bổ sung thông tin.");
+                        ticket.setPoNote("Người xử lý " + username + " trả lại đơn hàng để bổ sung thông tin.");
                     }
                 }
                 case REJECTED, CANCELLED -> {
@@ -392,7 +402,7 @@ public class OrderServiceImpl implements OrderService {
                         ticket.setStatus(newStatus == OrderStatus.REJECTED
                                 ? com.example.ecommerce.enums.TicketStatus.REJECTED
                                 : com.example.ecommerce.enums.TicketStatus.CANCELLED);
-                        ticket.setPoNote("Ticket được đóng bởi Admin " + username + " cùng trạng thái đơn hàng.");
+                        ticket.setPoNote("Ticket được đóng bởi người xử lý " + username + " cùng trạng thái đơn hàng.");
                     }
                 }
                 default -> {

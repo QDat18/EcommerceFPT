@@ -13,6 +13,10 @@ public class ProductResponse implements java.io.Serializable {
     private static final long serialVersionUID = 1L;
     private Long id;
     private String name;
+    private Long categoryId;
+    private String categoryName;
+    private String categorySlug;
+    @Schema(description = "Alias đọc tương thích của categoryName; không gửi field này trong create/update.")
     private String category;
 
     @Schema(description = "Đường dẫn ảnh sản phẩm; null nếu chưa có ảnh.", example = "https://cdn.example.com/products/iphone-16.jpg")

@@ -44,7 +44,7 @@ public class AbandonedCartScheduledService {
                 }
 
                 String recipient = cart.getCustomerEmail();
-                String subject = "🛒 Đừng bỏ lỡ! Món hàng yêu thích của bạn vẫn nằm trong giỏ hàng";
+                String subject = "Đừng bỏ lỡ! Món hàng yêu thích của bạn vẫn nằm trong giỏ hàng";
                 String body = emailTemplate.render(recipient);
                 String eventKey = "abandoned-cart-" + cart.getId() + "-" + System.currentTimeMillis();
 

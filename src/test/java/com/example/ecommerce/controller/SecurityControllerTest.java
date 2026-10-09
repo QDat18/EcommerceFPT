@@ -74,6 +74,17 @@ class SecurityControllerTest {
     }
 
     @Test
+    void duplicateCustomerEmailReturnsSpecificError() throws Exception {
+        when(customers.createCustomer(any())).thenThrow(new com.example.ecommerce.exception.DuplicateResourceException(
+                "EMAIL_ALREADY_EXISTS", java.util.Map.of("email", "Email đã tồn tại")));
+        mvc.perform(post("/api/customers").with(user("admin").roles("ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Test\",\"email\":\"test@example.com\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.code").value("EMAIL_ALREADY_EXISTS"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.errors.email").value("Email đã tồn tại"));
+    }
+
+    @Test
     void customerUpdatePassesAdminActor() throws Exception {
         mvc.perform(put("/api/customers/1").with(user("admin").roles("ADMIN"))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Alice\",\"status\":\"INACTIVE\"}"))
@@ -84,7 +95,7 @@ class SecurityControllerTest {
     @Test
     void productMutationsPassAdminActor() throws Exception {
         when(products.createProduct(any(), eq("admin"))).thenReturn(ProductResponse.builder().id(1L).build());
-        String body = "{\"name\":\"Product\",\"price\":100,\"stock\":2}";
+        String body = "{\"name\":\"Product\",\"price\":100,\"stock\":2,\"categoryId\":1}";
         mvc.perform(post("/api/products").with(user("admin").roles("ADMIN"))
                 .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isCreated());
         mvc.perform(put("/api/products/1").with(user("admin").roles("ADMIN"))
@@ -118,7 +129,7 @@ class SecurityControllerTest {
     @Test
     void userCannotUploadProductImage() throws Exception {
         var data = new org.springframework.mock.web.MockMultipartFile("data", "", "application/json",
-                "{\"name\":\"Product\",\"price\":100,\"stock\":2}".getBytes());
+                "{\"name\":\"Product\",\"price\":100,\"stock\":2,\"categoryId\":1}".getBytes());
         mvc.perform(multipart(org.springframework.http.HttpMethod.PUT, "/api/products/1").file(data)
                         .with(user("alice").roles("USER")))
                 .andExpect(status().isForbidden());

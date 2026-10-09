@@ -45,7 +45,7 @@ public class ProductController {
             dung lượng tối đa 50 MB; header phải đúng thứ tự name,price,stock,status.
             Mỗi dòng hợp lệ tạo sản phẩm mới, không cập nhật hoặc gộp sản phẩm cùng tên.
             Tên không trống và tối đa 255 ký tự; giá phải dương, tối đa 2 chữ số thập phân;
-            stock là số nguyên không âm. Status trống mặc định ACTIVE; category luôn là Khác.
+            stock là số nguyên không âm. Status trống mặc định ACTIVE; query categoryId bắt buộc, phải tồn tại và ACTIVE.
             Nếu PRODUCT_OWNER nhập, sản phẩm được gán cho chính tài khoản đó; ADMIN nhập thì owner để trống.
             Dòng sai dữ liệu được bỏ qua và tính vào failed. Header sai, cú pháp CSV sai hoặc lỗi lưu DB
             hủy toàn bộ transaction nhập. Trả total (không tính header), success và failed; xử lý đồng bộ.
@@ -59,16 +59,16 @@ public class ProductController {
     @PreAuthorize("hasAnyRole('ADMIN', 'PRODUCT_OWNER')")
     public ResponseEntity<ImportResultDto> importProducts(
             @Parameter(description = "File CSV UTF-8 có header name,price,stock,status", required = true)
-            @RequestPart("file") MultipartFile file, Principal principal) {
-        return ResponseEntity.ok(productImportService.importProductsFromCsv(file, principal.getName()));
+            @RequestPart("file") MultipartFile file, @RequestParam Long categoryId, Principal principal) {
+        return ResponseEntity.ok(productImportService.importProductsFromCsv(file, principal.getName(), categoryId));
     }
 
     @Operation(summary = "Tạo sản phẩm mới", description = """
-            Chỉ ADMIN được tạo sản phẩm. Gửi JSON gồm name, price, stock và các trường tùy chọn category,
+            Chỉ ADMIN được tạo sản phẩm. Gửi JSON bắt buộc name, price, stock, categoryId; các trường tùy chọn là
             status, ownerId, imageUrl. ImageUrl tùy chọn, tối đa 2048 ký tự; backend chỉ lưu đường dẫn ảnh.
             Tên không được trống; giá phải lớn hơn 0, stock bắt buộc và không âm.
-            Nên luôn gửi price để đáp ứng ràng buộc lưu DB. Category bỏ trống mặc định Khác;
-            giá trị khác phải thuộc danh mục hệ thống. Status null mặc định ACTIVE.
+            Price bắt buộc; categoryId lấy từ GET /api/categories, phải tồn tại và ACTIVE.
+            Không nhận category dạng chuỗi. Status null mặc định ACTIVE.
             Nếu có ownerId, tài khoản phải tồn tại và có role PRODUCT_OWNER; nếu không có thì chưa gán owner.
             Trả thông tin sản phẩm vừa tạo với HTTP 201. Tạo sản phẩm không trừ kho hoặc tạo đơn hàng.
             """, security = @SecurityRequirement(name = "bearerAuth"))
@@ -87,10 +87,10 @@ public class ProductController {
 
     @Operation(summary = "Cập nhật sản phẩm", description = """
             Chỉ ADMIN được cập nhật sản phẩm theo ID. Gửi JSON gồm name, price, stock, status,
-            category và ownerId nếu cần đổi người quản lý. Name bắt buộc; giá nếu có phải dương,
+            categoryId và ownerId nếu cần đổi danh mục/người quản lý. Name bắt buộc; giá nếu có phải dương,
             stock nếu có phải không âm. Đây là PUT, không phải cập nhật từng trường bằng PATCH:
-            các trường price/stock/status bị bỏ qua có thể bị mapper ghi thành null, nên gửi đầy đủ giá trị cần giữ.
-            Category null giữ danh mục hiện tại; category trống chuyển thành Khác.
+            price/stock/status bỏ qua hoặc null sẽ giữ giá trị hiện tại.
+            CategoryId null/bỏ qua giữ danh mục hiện tại; khi gửi phải tồn tại và ACTIVE. Không nhận category chuỗi.
             ImageUrl tối đa 2048 ký tự; bỏ qua hoặc gửi null sẽ xóa đường dẫn ảnh hiện tại.
             OwnerId null giữ owner hiện tại; ownerId mới phải thuộc tài khoản PRODUCT_OWNER.
             Thay đổi giá sản phẩm không đổi đơn giá snapshot trong các đơn hàng đã tạo.
@@ -158,7 +158,7 @@ public class ProductController {
     }
 
     @Operation(summary = "Gợi ý sản phẩm cùng danh mục", description = """
-            API công khai. Tìm tối đa 5 sản phẩm khác ID đầu vào, cùng category với sản phẩm đang xem
+            API công khai. Tìm tối đa 5 sản phẩm khác ID đầu vào, cùng category_id với sản phẩm đang xem; chưa có danh mục thì trả array rỗng
             và có status ACTIVE. Không lọc stock nên kết quả có thể gồm sản phẩm hết hàng;
             không bảo đảm thứ tự giá hoặc độ tương đồng. Sản phẩm đầu vào phải tồn tại nhưng không bắt buộc ACTIVE.
             Trả array ProductResponse, có thể rỗng nếu không có sản phẩm phù hợp; ID không tồn tại trả 404.
@@ -196,8 +196,9 @@ public class ProductController {
 
     @Operation(summary = "Tìm kiếm và lọc danh sách sản phẩm", description = """
             API công khai, trả Page<ProductResponse>. Các bộ lọc được kết hợp bằng AND và đều tùy chọn.
-            Keyword tìm theo một phần tên, không phân biệt hoa thường. Status so sánh đúng giá trị sau khi bỏ khoảng trắng.
-            Categories là các nhãn danh mục hợp lệ, phân cách bằng dấu phẩy; sản phẩm chỉ cần thuộc một nhãn trong danh sách.
+            Keyword tìm theo một phần tên, không phân biệt hoa thường và dấu tiếng Việt (ao tìm được Áo, so mi tìm được sơ mi).
+            Status so sánh đúng giá trị sau khi bỏ khoảng trắng.
+            CategoryIds là các ID danh mục tồn tại, phân cách dấu phẩy (tối đa100); sản phẩm thuộc một ID trong danh sách. Không dùng categories dạng nhãn.
             MinPrice/maxPrice là cận giá inclusive, không âm và minPrice không được lớn hơn maxPrice.
             InStock=true chỉ lấy stock > 0; false hoặc bỏ trống không lọc tồn kho (không có nghĩa là chỉ lấy hết hàng).
             Không truyền status thì trả cả ACTIVE và INACTIVE. Catalog bán hàng nên truyền status=ACTIVE.
@@ -211,12 +212,13 @@ public class ProductController {
     })
     @GetMapping
     public ResponseEntity<Page<ProductResponse>> getAllProducts(
-            @Parameter(description = "Một phần tên sản phẩm; không phân biệt hoa thường", example = "áo")
+            @Parameter(description = "Một phần tên sản phẩm; không phân biệt hoa thường và dấu tiếng Việt, ví dụ ao tìm được Áo", example = "ao")
             @RequestParam(required = false) String keyword,
             @Parameter(description = "Trạng thái so sánh chính xác; bỏ trống không lọc trạng thái", example = "ACTIVE")
             @RequestParam(required = false) String status,
-            @Parameter(description = "Các nhãn danh mục phân cách dấu phẩy", example = "Áo thun basic nam,Áo polo nam")
-            @RequestParam(required = false) String categories,
+            @Parameter(description = "Các ID danh mục từ GET /api/categories", example = "1,5")
+            @RequestParam(required = false) java.util.List<Long> categoryIds,
+            @Parameter(hidden = true) @RequestParam(required = false) String categories,
             @Parameter(description = "Giá tối thiểu inclusive, không âm", example = "100000")
             @RequestParam(required = false) BigDecimal minPrice,
             @Parameter(description = "Giá tối đa inclusive, không nhỏ hơn minPrice", example = "500000")
@@ -225,8 +227,9 @@ public class ProductController {
             @RequestParam(required = false) Boolean inStock,
             @ParameterObject Pageable pageable
     ) {
+        if (categories != null) throw new com.example.ecommerce.exception.FieldValidationException("VALIDATION_ERROR", "categories", "Dùng categoryIds thay cho categories dạng nhãn.");
         Page<ProductResponse> response = productService.searchProducts(
-                keyword, status, categories, minPrice, maxPrice, inStock, pageable);
+                keyword, status, categoryIds, minPrice, maxPrice, inStock, pageable);
         return ResponseEntity.ok(response);
     }
 

@@ -98,18 +98,14 @@ public class OrderController {
         return ResponseEntity.ok(orderService.getOrdersByCustomerId(customerId, status, pageable));
     }
 
-    @Operation(summary = "Cập nhật / Phê duyệt trạng thái đơn hàng (Dành riêng cho ADMIN)", description = "Chỉ dành riêng cho ADMIN: Phê duyệt (CONFIRMED), Từ chối (REJECTED), Trả lại (RETURNED), hoặc Hoàn thành (COMPLETED). "
-            +
-            "Product Owner không được phép cập nhật trực tiếp tại đây mà bắt buộc phải xử lý thông qua PO Ticket (/api/po/tickets/...). "
-            +
-            "Khi từ chối hoặc hủy đơn, hệ thống tự động hoàn lại số lượng tồn kho.", security = @SecurityRequirement(name = "bearerAuth"))
+    @Operation(summary = "Cập nhật trạng thái đơn hàng — ADMIN/PO", description = "PO được hủy đơn mới, xác nhận đơn đã thanh toán và hoàn thành đơn đã xác nhận. ADMIN giữ quyền xử lý hiện có.", security = @SecurityRequirement(name = "bearerAuth"))
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Cập nhật trạng thái thành công"),
             @ApiResponse(responseCode = "400", description = "Chuyển đổi trạng thái không hợp lệ hoặc thiếu lý do từ chối/trả lại"),
-            @ApiResponse(responseCode = "403", description = "Không có quyền thực hiện thao tác (chỉ ADMIN)")
+            @ApiResponse(responseCode = "403", description = "Không có quyền thực hiện thao tác (ADMIN/PRODUCT_OWNER)")
     })
     @PatchMapping("/orders/{id}/status")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PRODUCT_OWNER')")
     public ResponseEntity<OrderResponse> updateOrderStatus(
             @Parameter(description = "ID đơn hàng", example = "1") @PathVariable Long id,
             @Parameter(description = "Trạng thái mới cần chuyển đổi", example = "CONFIRMED") @RequestParam(required = false) OrderStatus status,

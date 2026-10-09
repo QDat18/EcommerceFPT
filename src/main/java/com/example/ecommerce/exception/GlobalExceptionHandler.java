@@ -15,9 +15,20 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import java.util.HashMap;
 import java.util.Map;
+import jakarta.servlet.http.HttpServletRequest;
+import com.fasterxml.jackson.databind.exc.MismatchedInputException;
+import com.fasterxml.jackson.core.JsonParseException;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    @ExceptionHandler(FieldValidationException.class)
+    public ResponseEntity<ErrorResponse> fieldValidation(FieldValidationException ex, HttpServletRequest request) {
+        return badRequest(ex.getCode(), ex.getMessage(), ex.getErrors(), request);
+    }
 
     @ExceptionHandler(ReportParamsException.class)
     public ResponseEntity<Map<String,Object>> reportParams(ReportParamsException ex) {
@@ -25,12 +36,54 @@ public class GlobalExceptionHandler {
                 "timestamp",java.time.OffsetDateTime.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")),"errors",ex.getErrors()));
     }
 
-    @ExceptionHandler({org.springframework.http.converter.HttpMessageNotReadableException.class,
-            org.springframework.web.multipart.support.MissingServletRequestPartException.class,
-            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class})
-    public ResponseEntity<Map<String,Object>> invalidRequest(Exception ex) {
-        return ResponseEntity.badRequest().body(Map.of("code","VALIDATION_ERROR","message","Dữ liệu không hợp lệ",
-                "timestamp",java.time.OffsetDateTime.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"))));
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ErrorResponse> invalidJson(HttpMessageNotReadableException ex, HttpServletRequest request) {
+        Throwable cause = ex;
+        while (cause != null) {
+            if (cause instanceof JsonParseException parse) {
+                String location = parse.getLocation() == null ? ""
+                        : " tại dòng " + parse.getLocation().getLineNr() + ", cột " + parse.getLocation().getColumnNr();
+                return badRequest("INVALID_JSON", "JSON không đúng cú pháp" + location
+                        + ". Kiểm tra dấu ngoặc, dấu phẩy và dấu nháy kép.", Map.of("body", "JSON không đúng cú pháp"), request);
+            }
+            if (cause instanceof MismatchedInputException mismatch) {
+                String field = mismatch.getPath().stream().map(ref -> ref.getFieldName() != null
+                        ? ref.getFieldName() : "[" + ref.getIndex() + "]").collect(java.util.stream.Collectors.joining("."));
+                if (field.isEmpty()) field = "body";
+                String message = "Trường " + field + " " + expectedType(mismatch.getTargetType());
+                return badRequest("VALIDATION_ERROR", message, Map.of(field, message), request);
+            }
+            cause = cause.getCause();
+        }
+        return badRequest("INVALID_JSON", "Request body bị thiếu hoặc không đọc được JSON", Map.of("body", "Cần gửi JSON hợp lệ trong request body"), request);
+    }
+
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ResponseEntity<ErrorResponse> missingPart(MissingServletRequestPartException ex, HttpServletRequest request) {
+        String message = "Thiếu trường multipart " + ex.getRequestPartName();
+        return badRequest("VALIDATION_ERROR", message, Map.of(ex.getRequestPartName(), message), request);
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ErrorResponse> wrongParameterType(MethodArgumentTypeMismatchException ex, HttpServletRequest request) {
+        String message = "Tham số " + ex.getName() + " sai kiểu dữ liệu hoặc giá trị không hợp lệ";
+        return badRequest("VALIDATION_ERROR", message, Map.of(ex.getName(), message), request);
+    }
+
+    private ResponseEntity<ErrorResponse> badRequest(String code, String message, Map<String, String> errors, HttpServletRequest request) {
+        return ResponseEntity.badRequest().body(ErrorResponse.builder()
+                .timestamp(java.time.OffsetDateTime.now(java.time.ZoneOffset.ofHours(7)))
+                .status(400).error("Bad Request").code(code).message(message).errors(errors)
+                .path(request.getRequestURI()).build());
+    }
+
+    private String expectedType(Class<?> type) {
+        if (type == String.class) return "phải là chuỗi ký tự";
+        if (type == Integer.class || type == Long.class || type == int.class || type == long.class) return "phải là số nguyên";
+        if (type == Boolean.class || type == boolean.class) return "phải là true hoặc false";
+        if (type != null && Number.class.isAssignableFrom(type)) return "phải là số";
+        if (type != null && type.isEnum()) return "phải là một trong các giá trị: " + java.util.Arrays.toString(type.getEnumConstants());
+        return "sai kiểu dữ liệu hoặc cấu trúc JSON";
     }
 
     @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
@@ -58,12 +111,15 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(DuplicateResourceException.class)
-    public ResponseEntity<ErrorResponse> handleDuplicateResourceException(DuplicateResourceException ex) {
+    public ResponseEntity<ErrorResponse> handleDuplicateResourceException(DuplicateResourceException ex, HttpServletRequest request) {
         ErrorResponse error = ErrorResponse.builder()
                 .timestamp(java.time.OffsetDateTime.now(java.time.ZoneOffset.ofHours(7)))
                 .status(HttpStatus.CONFLICT.value())
                 .error("Conflict")
+                .code(ex.getCode())
                 .message(ex.getMessage())
+                .errors(ex.getErrors())
+                .path(request.getRequestURI())
                 .build();
         return new ResponseEntity<>(error, HttpStatus.CONFLICT);
     }
@@ -135,20 +191,21 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ErrorResponse> handleValidationException(MethodArgumentNotValidException ex) {
-        Map<String, String> fieldErrors = new HashMap<>();
+    public ResponseEntity<ErrorResponse> handleValidationException(MethodArgumentNotValidException ex, HttpServletRequest request) {
+        Map<String, java.util.Set<String>> collected = new java.util.TreeMap<>();
         for (FieldError fieldError : ex.getBindingResult().getFieldErrors()) {
-            fieldErrors.put(fieldError.getField(), fieldError.getDefaultMessage());
+            boolean empty = fieldError.getRejectedValue() == null
+                    || fieldError.getRejectedValue() instanceof String value && value.isBlank();
+            boolean hasRequiredError = ex.getBindingResult().getFieldErrors(fieldError.getField()).stream()
+                    .anyMatch(error -> "NotBlank".equals(error.getCode()) || "NotNull".equals(error.getCode()) || "NotEmpty".equals(error.getCode()));
+            if (empty && hasRequiredError && !("NotBlank".equals(fieldError.getCode())
+                    || "NotNull".equals(fieldError.getCode()) || "NotEmpty".equals(fieldError.getCode()))) continue;
+            collected.computeIfAbsent(fieldError.getField(), key -> new java.util.TreeSet<>())
+                    .add(fieldError.getDefaultMessage() == null ? "Trường không hợp lệ" : fieldError.getDefaultMessage());
         }
-        ErrorResponse error = ErrorResponse.builder()
-                .timestamp(java.time.OffsetDateTime.now(java.time.ZoneOffset.ofHours(7)))
-                .status(HttpStatus.BAD_REQUEST.value())
-                .error("Bad Request")
-                .code("VALIDATION_ERROR")
-                .message("Dữ liệu gửi lên không hợp lệ")
-                .errors(fieldErrors)
-                .build();
-        return new ResponseEntity<>(error, HttpStatus.BAD_REQUEST);
+        Map<String, String> fieldErrors = new java.util.LinkedHashMap<>();
+        collected.forEach((field, messages) -> fieldErrors.put(field, String.join("; ", messages)));
+        return badRequest("VALIDATION_ERROR", String.join("; ", fieldErrors.values()), fieldErrors, request);
     }
 
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)

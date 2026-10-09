@@ -37,7 +37,7 @@ public class CustomerServiceImpl implements CustomerService {
     @Transactional
     public CustomerResponse createCustomer(CreateCustomerRequest request) {
         if (customerRepository.existsByEmail(request.getEmail())) {
-            throw new DuplicateResourceException("Email " + request.getEmail() + " da duoc dung");
+            throw new DuplicateResourceException("EMAIL_ALREADY_EXISTS", java.util.Map.of("email", "Email đã tồn tại"));
         }
         Customer customer = customerMapper.toEntity(request);
         Customer savedCustomer = customerRepository.save(customer);

@@ -6,7 +6,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import java.time.*;
 import java.util.Map;
-@RestController @RequiredArgsConstructor @PreAuthorize("hasRole('ADMIN')")
+@RestController @RequiredArgsConstructor @PreAuthorize("hasAnyRole('ADMIN', 'PRODUCT_OWNER')")
 public class DashboardController {
     private final DashboardService dashboard;
     @GetMapping("/api/admin/dashboard")

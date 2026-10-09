@@ -4,7 +4,7 @@ import com.example.ecommerce.dto.ImportResultDto;
 import com.example.ecommerce.entity.Product;
 import com.example.ecommerce.entity.User;
 import com.example.ecommerce.enums.Role;
-import com.example.ecommerce.enums.ProductCategories;
+import com.example.ecommerce.entity.Category;
 import com.example.ecommerce.exception.DataConstraintException;
 import com.example.ecommerce.repository.ProductRepository;
 import com.example.ecommerce.repository.UserRepository;
@@ -33,9 +33,10 @@ public class ProductImportService {
     private static final int BATCH_SIZE = 2000;
     private final ProductRepository productRepository;
     private final UserRepository userRepository;
+    private final CategoryService categoryService;
 
     @Transactional
-    public ImportResultDto importProductsFromCsv(MultipartFile file, String username) {
+    public ImportResultDto importProductsFromCsv(MultipartFile file, String username, Long categoryId) {
         if (file == null || file.isEmpty()) {
             throw new DataConstraintException("File CSV khong duoc de trong.");
         }
@@ -45,6 +46,7 @@ public class ProductImportService {
         if (actor.getRole() != Role.ADMIN && actor.getRole() != Role.PRODUCT_OWNER) {
             throw new AccessDeniedException("Tai khoan khong co quyen nhap san pham.");
         }
+        Category category = categoryService.requireAssignable(categoryId);
         User owner = actor.getRole() == Role.PRODUCT_OWNER ? actor : null;
 
         int total = 0;
@@ -73,14 +75,14 @@ public class ProductImportService {
                     String status = record.get(3).trim().isEmpty() ? "ACTIVE" : record.get(3).trim();
                     if (name.isEmpty() || name.length() > 255 || price.signum() <= 0
                             || price.scale() > 2 || price.precision() - price.scale() > 17
-                            || stock < 0 || status.length() > 50) {
+                            || stock < 0 || !java.util.Set.of("ACTIVE", "INACTIVE").contains(status)) {
                         failed++;
                         continue;
                     }
 
                     Product product = new Product();
                     product.setName(name);
-                    product.setCategory(ProductCategories.OTHER);
+                    product.setCategory(category);
                     product.setPrice(price);
                     product.setStock(stock);
                     product.setStatus(status);

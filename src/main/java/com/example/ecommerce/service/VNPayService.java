@@ -38,6 +38,7 @@ public class VNPayService {
     private final OrderMapper orderMapper;
     private final VNPayPaymentAttemptRepository attempts;
     private final OrderStateTransitionService states;
+    private final com.example.ecommerce.repository.PaymentRepository payments;
     private final org.springframework.context.ApplicationEventPublisher events;
 
     @Transactional
@@ -52,7 +53,12 @@ public class VNPayService {
         validatePaymentRequest(order, username);
 
         Instant now = Instant.now();
-        Instant expiry = now.plusSeconds(15 * 60);
+        var payment=payments.findFirstByOrderIdOrderByIdDesc(orderId).orElseThrow(()->new ResourceNotFoundException("Không tìm thấy giao dịch thanh toán."));
+        if(!"PENDING".equals(payment.getStatus()) || !now.isBefore(payment.getExpiresAt()))
+            throw new DataConstraintException("Giao dịch thanh toán đã hết hạn.");
+        if(payment.getAmount().compareTo(order.getTotalAmount())!=0) throw new DataConstraintException("Số tiền giao dịch không khớp.");
+        Instant expiry = payment.getExpiresAt();
+        order.setPaymentMethod("VNPAY");
         String txnRef = order.getId() + "_" + UUID.randomUUID().toString().replace("-", "");
         long amount = amountMinor(order);
         Map<String, String> params = buildPaymentParameters(order, txnRef, amount, now, expiry, ipAddress, bankCode);
@@ -95,6 +101,8 @@ public class VNPayService {
         }
         if (order.getPaidAt() != null) throw new DataConstraintException("Đơn hàng đã được thanh toán");
         requirePayable(order);
+        if(order.getPaymentMethod()!=null && !"VNPAY".equals(order.getPaymentMethod()))
+            throw new DataConstraintException("Phương thức thanh toán không khớp lựa chọn của đơn.");
         if (vnPayConfig.vnp_TmnCode == null || vnPayConfig.vnp_TmnCode.isBlank()) {
             throw new IllegalStateException("VNPAY_TMN_CODE must be configured before using VNPay");
         }
@@ -169,6 +177,12 @@ public class VNPayService {
         }
         if (order.getPaidAt() != null) throw new DataConstraintException("Đơn hàng đã được thanh toán bằng giao dịch khác");
         requirePayable(order);
+        if(order.getPaymentMethod()!=null && !"VNPAY".equals(order.getPaymentMethod()))
+            throw new DataConstraintException("Đơn sử dụng phương thức thanh toán khác.");
+        var payment=payments.findFirstByOrderIdOrderByIdDesc(order.getId()).orElseThrow(()->new ResourceNotFoundException("Không tìm thấy giao dịch thanh toán."));
+        if(!"PENDING".equals(payment.getStatus()) || !Instant.now().isBefore(payment.getExpiresAt()))
+            throw new DataConstraintException("Giao dịch thanh toán đã hết hạn.");
+        if(payment.getAmount().compareTo(order.getTotalAmount())!=0) throw new DataConstraintException("Số tiền giao dịch không khớp.");
         if (!Instant.now().isBefore(attempt.getExpiresAt())) {
             throw new DataConstraintException("Giao dịch thanh toán đã hết hạn, cần đối soát nếu đã thu tiền");
         }
@@ -178,6 +192,7 @@ public class VNPayService {
     }
 
     private void recordSuccessfulPayment(Order order, VNPayPaymentAttempt attempt, String transactionNo) {
+        payments.findFirstByOrderIdOrderByIdDesc(order.getId()).orElseThrow().setStatus("SUCCESS");
         attempt.setStatus("SUCCESS");
         attempt.setTransactionNo(transactionNo);
         order.setPaidAt(LocalDateTime.ofInstant(java.time.Instant.now(), java.time.ZoneOffset.UTC));

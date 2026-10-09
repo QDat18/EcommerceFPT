@@ -38,17 +38,20 @@ public class AuthService {
 
     @Transactional
     public String register(RegisterRequest request) {
-        if (userRepository.existsByUsername(request.getUsername())) {
-            throw new DuplicateResourceException("Username nay da duoc dang ky trong he thong: " + request.getUsername());
-        }
-
-        // Kiem tra email neu duoc truyen
         String email = StringUtils.hasText(request.getEmail())
                 ? request.getEmail().trim()
                 : request.getUsername().toLowerCase() + "@ecommerce.local";
-
+        java.util.Map<String, String> conflicts = new java.util.LinkedHashMap<>();
+        if (userRepository.existsByUsername(request.getUsername())) {
+            conflicts.put("username", "Tên đăng nhập đã tồn tại");
+        }
         if (customerRepository.existsByEmail(email)) {
-            throw new DuplicateResourceException("Email nay da duoc su dung boi khach hang khac: " + email);
+            conflicts.put("email", "Email đã tồn tại");
+        }
+        if (!conflicts.isEmpty()) {
+            String code = conflicts.size() > 1 ? "DUPLICATE_RESOURCE"
+                    : conflicts.containsKey("email") ? "EMAIL_ALREADY_EXISTS" : "USERNAME_ALREADY_EXISTS";
+            throw new DuplicateResourceException(code, conflicts);
         }
 
         User user = User.builder()

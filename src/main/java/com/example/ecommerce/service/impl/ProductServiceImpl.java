@@ -6,7 +6,7 @@ import com.example.ecommerce.dto.response.ProductResponse;
 import com.example.ecommerce.entity.Product;
 import com.example.ecommerce.entity.User;
 import com.example.ecommerce.enums.Role;
-import com.example.ecommerce.enums.ProductCategories;
+import com.example.ecommerce.service.CategoryService;
 import com.example.ecommerce.exception.DataConstraintException;
 import com.example.ecommerce.exception.ResourceNotFoundException;
 import com.example.ecommerce.mapper.ProductMapper;
@@ -25,7 +25,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
-import java.util.Arrays;
 import java.util.List;
 
 @Service
@@ -33,6 +32,7 @@ import java.util.List;
 public class ProductServiceImpl implements ProductService {
     private final ProductRepository productRepository;
     private final ProductMapper productMapper;
+    private final CategoryService categoryService;
     private final OrderItemRepository orderItemRepository;
     private final UserRepository userRepository;
 
@@ -49,7 +49,8 @@ public class ProductServiceImpl implements ProductService {
         if (product.getStatus() == null) {
             product.setStatus("ACTIVE");
         }
-        product.setCategory(ProductCategories.normalize(request.getCategory()));
+        product.setCategory(categoryService.requireAssignable(request.getCategoryId()));
+        product.setName(request.getName().trim());
 
         User actor = StringUtils.hasText(currentUsername)
                 ? userRepository.findByUsername(currentUsername).orElse(null)
@@ -87,10 +88,9 @@ public class ProductServiceImpl implements ProductService {
 
         validateProductOwnership(product, currentUsername);
 
-        String currentCategory = product.getCategory();
+        if (request.getCategoryId() != null) product.setCategory(categoryService.requireAssignable(request.getCategoryId()));
         productMapper.updateEntity(product, request);
-        product.setCategory(request.getCategory() == null
-                ? currentCategory : ProductCategories.normalize(request.getCategory()));
+        product.setName(request.getName().trim());
         if (request.getOwnerId() != null) {
             User actor = userRepository.findByUsername(currentUsername).orElse(null);
             if (actor == null || actor.getRole() != Role.ADMIN) {
@@ -123,7 +123,8 @@ public class ProductServiceImpl implements ProductService {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm có ID: " + id));
 
-        return productRepository.findTop5ByCategoryAndIdNotAndStatus(product.getCategory(), id, "ACTIVE")
+        if (product.getCategory() == null) return List.of();
+        return productRepository.findTop5ByCategory_IdAndIdNotAndStatus(product.getCategory().getId(), id, "ACTIVE")
                 .stream()
                 .map(productMapper::toResponse)
                 .toList();
@@ -177,7 +178,7 @@ public class ProductServiceImpl implements ProductService {
 
     @Transactional(readOnly = true)
     @Override
-    public Page<ProductResponse> searchProducts(String keyword, String status, String categories,
+    public Page<ProductResponse> searchProducts(String keyword, String status, List<Long> categoryIds,
                                                  BigDecimal minPrice, BigDecimal maxPrice,
                                                  Boolean inStock, Pageable pageable) {
         if (minPrice != null && minPrice.signum() < 0 || maxPrice != null && maxPrice.signum() < 0
@@ -192,13 +193,8 @@ public class ProductServiceImpl implements ProductService {
         if (status != null && !status.trim().isEmpty()) {
             spec = spec.and(ProductSpecification.hasStatus(status));
         }
-        if (categories != null && !categories.isBlank()) {
-            List<String> selected = Arrays.stream(categories.split(",", -1)).map(String::trim).toList();
-            if (selected.stream().anyMatch(category -> !ProductCategories.VALUES.contains(category))) {
-                throw new DataConstraintException("Danh muc loc khong hop le.");
-            }
-            spec = spec.and(ProductSpecification.inCategories(selected));
-        }
+        List<Long> selected = categoryService.validateFilter(categoryIds);
+        if (!selected.isEmpty()) spec = spec.and(ProductSpecification.inCategoryIds(selected));
         if (minPrice != null) spec = spec.and(ProductSpecification.priceAtLeast(minPrice));
         if (maxPrice != null) spec = spec.and(ProductSpecification.priceAtMost(maxPrice));
         if (Boolean.TRUE.equals(inStock)) spec = spec.and(ProductSpecification.inStock());

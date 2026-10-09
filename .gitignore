@@ -38,6 +38,3 @@ bin/
 !.env.example
 uploads/
 scripts/
-API_FRONTEND.md
-SUMMARY.md
-SWAGGER_TEST_GUIDE.md

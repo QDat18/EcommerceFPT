@@ -82,6 +82,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers("/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .requestMatchers("/api/admin/emails", "/api/admin/emails/**").hasRole("ADMIN")
+                        .requestMatchers("/api/customers/me").authenticated()
                         .anyRequest().permitAll()
                 );
         http.exceptionHandling(errors -> errors

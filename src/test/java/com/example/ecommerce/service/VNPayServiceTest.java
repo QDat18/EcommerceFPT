@@ -27,6 +27,7 @@ class VNPayServiceTest {
     private final OrderRepository orders = mock(OrderRepository.class);
     private final VNPayPaymentAttemptRepository attempts = mock(VNPayPaymentAttemptRepository.class);
     private final OrderMapper mapper = mock(OrderMapper.class);
+    private final com.example.ecommerce.repository.PaymentRepository payments=mock(com.example.ecommerce.repository.PaymentRepository.class);
     private VNPayConfig config;
     private VNPayService service;
     private Order order;
@@ -41,12 +42,14 @@ class VNPayServiceTest {
         config.vnp_ReturnUrl = "http://localhost:8080/api/payment/vnpay-return";
         service = new VNPayService(config, orders, mapper, attempts,
                 new OrderStateTransitionService(mock(com.example.ecommerce.repository.OrderStatusHistoryRepository.class)),
+                payments,
                 mock(org.springframework.context.ApplicationEventPublisher.class));
         User user = User.builder().id(1L).username("alice").role(Role.USER).build();
         order = Order.builder().id(1L).customer(Customer.builder().user(user).build())
                 .status(OrderStatus.AWAITING_PAYMENT).totalAmount(new BigDecimal("100.50")).build();
         attempt = VNPayPaymentAttempt.builder().order(order).txnRef("issued-reference").amountMinor(10050)
                 .merchantCode("TESTSHOP").createdAt(Instant.now()).expiresAt(Instant.now().plusSeconds(900)).build();
+        when(payments.findFirstByOrderIdOrderByIdDesc(1L)).thenReturn(Optional.of(Payment.builder().amount(new BigDecimal("100.50")).status("PENDING").expiresAt(Instant.now().plusSeconds(100)).build()));
     }
 
     private void issued() {

@@ -26,6 +26,7 @@ public class DemoPaymentService {
     private final OrderMapper mapper;
     private final Environment environment;
     private final OrderStateTransitionService states;
+    private final com.example.ecommerce.repository.PaymentRepository payments;
     private final org.springframework.context.ApplicationEventPublisher events;
 
     @Value("${app.payment.demo-enabled:false}")
@@ -49,6 +50,15 @@ public class DemoPaymentService {
         if (order.getPaidAt() != null) return mapper.toResponse(order);
         if (order.getStatus() != OrderStatus.AWAITING_PAYMENT)
             throw new DataConstraintException("Chỉ thanh toán được sau khi checkout.");
+        String selected="bank".equals(method)?"DEMO_BANK":"DEMO_WALLET";
+        if(order.getPaymentMethod()!=null && !selected.equals(order.getPaymentMethod()))
+            throw new DataConstraintException("Phương thức thanh toán không khớp lựa chọn của đơn.");
+        var payment=payments.findFirstByOrderIdOrderByIdDesc(id).orElseThrow(()->new ResourceNotFoundException("Không tìm thấy giao dịch thanh toán."));
+        if(!"PENDING".equals(payment.getStatus()) || !java.time.Instant.now().isBefore(payment.getExpiresAt()))
+            throw new DataConstraintException("Giao dịch đã hết hạn hoặc không còn chờ thanh toán.");
+        if(payment.getAmount().compareTo(order.getTotalAmount())!=0)
+            throw new DataConstraintException("Số tiền giao dịch không khớp đơn.");
+        payment.setStatus("SUCCESS");
         order.setPaidAt(LocalDateTime.ofInstant(java.time.Instant.now(), java.time.ZoneOffset.UTC));
         states.transition(order, OrderStatus.PAID, "PAYMENT_SUCCESS", "PAYMENT_GATEWAY");
         events.publishEvent(new PaymentService.OrderPaidEvent(order.getId()));

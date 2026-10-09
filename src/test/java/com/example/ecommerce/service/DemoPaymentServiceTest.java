@@ -24,6 +24,7 @@ class DemoPaymentServiceTest {
     private OrderMapper mapper;
     private MockEnvironment environment;
     private DemoPaymentService service;
+    private final com.example.ecommerce.repository.PaymentRepository payments=mock(com.example.ecommerce.repository.PaymentRepository.class);
 
     @BeforeEach
     void setup() {
@@ -31,7 +32,7 @@ class DemoPaymentServiceTest {
         customers = mock(CustomerRepository.class);
         mapper = mock(OrderMapper.class);
         environment = new MockEnvironment();
-        service = new DemoPaymentService(orders, customers, mapper, environment, mock(OrderStateTransitionService.class), mock(org.springframework.context.ApplicationEventPublisher.class));
+        service = new DemoPaymentService(orders, customers, mapper, environment, mock(OrderStateTransitionService.class), payments, mock(org.springframework.context.ApplicationEventPublisher.class));
     }
 
     @Test
@@ -55,13 +56,16 @@ class DemoPaymentServiceTest {
         environment.setActiveProfiles("demo");
         ReflectionTestUtils.setField(service, "demoEnabled", true);
         Customer customer = Customer.builder().id(1L).build();
-        Order order = Order.builder().id(1L).customer(customer).status(OrderStatus.AWAITING_PAYMENT).build();
+        Order order = Order.builder().id(1L).customer(customer).status(OrderStatus.AWAITING_PAYMENT).totalAmount(java.math.BigDecimal.TEN).build();
+        var payment=com.example.ecommerce.entity.Payment.builder().amount(java.math.BigDecimal.TEN).status("PENDING").expiresAt(java.time.Instant.now().plusSeconds(100)).build();
+        when(payments.findFirstByOrderIdOrderByIdDesc(1L)).thenReturn(Optional.of(payment));
         OrderResponse response = OrderResponse.builder().id(1L).build();
         when(customers.findByUserUsername("alice")).thenReturn(Optional.of(customer));
         when(orders.findForPayment(1L)).thenReturn(Optional.of(order));
         when(mapper.toResponse(order)).thenReturn(response);
         assertSame(response, service.pay(1L, "alice", "bank"));
         assertNotNull(order.getPaidAt());
+        assertEquals("SUCCESS",payment.getStatus());
         assertEquals(OrderStatus.AWAITING_PAYMENT, order.getStatus());
         assertEquals("DEMO_BANK", order.getPaymentMethod());
         verify(orders).saveAndFlush(order);

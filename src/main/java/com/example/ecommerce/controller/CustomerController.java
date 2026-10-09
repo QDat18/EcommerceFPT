@@ -2,6 +2,7 @@ package com.example.ecommerce.controller;
 
 import com.example.ecommerce.dto.request.customer.CreateCustomerRequest;
 import com.example.ecommerce.dto.request.customer.UpdateCustomerRequest;
+import com.example.ecommerce.dto.request.customer.UpdateMyProfileRequest;
 import com.example.ecommerce.dto.response.CustomerResponse;
 import com.example.ecommerce.service.CustomerService;
 import jakarta.validation.Valid;
@@ -21,6 +22,22 @@ public class CustomerController {
 
     private final CustomerService customerService;
 
+    @GetMapping("/me")
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER', 'PRODUCT_OWNER')")
+    public ResponseEntity<CustomerResponse> getMyProfile(Principal principal) {
+        return ResponseEntity.ok(customerService.getMyProfile(principal.getName()));
+    }
+
+    @PutMapping("/me")
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER', 'PRODUCT_OWNER')")
+    public ResponseEntity<CustomerResponse> updateMyProfile(
+            @Valid @RequestBody UpdateMyProfileRequest request, Principal principal) {
+        UpdateCustomerRequest fields = new UpdateCustomerRequest();
+        fields.setName(request.getName().trim());
+        fields.setPhone(request.getPhone() == null ? null : request.getPhone().trim());
+        return ResponseEntity.ok(customerService.updateMyProfile(fields, principal.getName()));
+    }
+
     @PostMapping
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<CustomerResponse> createCustomer(@Valid @RequestBody CreateCustomerRequest request) {
@@ -38,13 +55,13 @@ public class CustomerController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PRODUCT_OWNER', 'USER')")
     public ResponseEntity<CustomerResponse> getCustomerById(@PathVariable Long id, Principal principal) {
         return ResponseEntity.ok(customerService.getCustomerById(id, principal.getName()));
     }
 
     @GetMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PRODUCT_OWNER')")
     public ResponseEntity<Page<CustomerResponse>> getAllCustomers(Pageable pageable) {
         return ResponseEntity.ok(customerService.getAllCustomers(pageable));
     }

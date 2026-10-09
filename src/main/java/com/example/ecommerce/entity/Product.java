@@ -1,6 +1,5 @@
 package com.example.ecommerce.entity;
 
-import com.example.ecommerce.enums.ProductCategories;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
@@ -23,9 +22,9 @@ public class Product {
     @Column(nullable = false)
     private String name;
 
-    @Builder.Default
-    @Column(nullable = false, length = 100)
-    private String category = ProductCategories.OTHER;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "category_id", foreignKey = @ForeignKey(name = "fk_product_category"))
+    private Category category;
 
     @Column(name = "image_url", length = 2048)
     private String imageUrl;
