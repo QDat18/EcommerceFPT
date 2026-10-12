@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+    <changeSet id="restore-revenue-report-paramset" author="codex">
+        <sql><![CDATA[
+            INSERT INTO report_definition(code,name,template_path)
+            VALUES ('RPT_REVENUE_DAILY','Báo cáo doanh thu theo ngày','reports/revenue-daily.jrxml')
+            ON CONFLICT (code) DO NOTHING;
+
+            INSERT INTO report_param(report_code,name,data_type,required,format,range_start,max_days,lookup_sql,position)
+            VALUES
+                ('RPT_REVENUE_DAILY','fromDate','DATE',true,'yyyy-MM-dd',null,null,null,1),
+                ('RPT_REVENUE_DAILY','toDate','DATE',true,'yyyy-MM-dd','fromDate',92,null,2),
+                ('RPT_REVENUE_DAILY','customerId','LONG',false,null,null,null,'SELECT count(*) FROM customer WHERE id=?',3),
+                ('RPT_REVENUE_DAILY','minAmount','DECIMAL',false,null,null,null,null,4)
+            ON CONFLICT (report_code,name) DO NOTHING;
+        ]]></sql>
+        <rollback>
+            <!-- Preserve report configuration that may have existed before this repair. -->
+            <sql>SELECT 1;</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -35,6 +35,7 @@ public class ProductServiceImpl implements ProductService {
     private final CategoryService categoryService;
     private final OrderItemRepository orderItemRepository;
     private final UserRepository userRepository;
+    private final com.example.ecommerce.service.CategoryManagerService categoryManagers;
 
     @Override
     @Transactional
@@ -57,6 +58,7 @@ public class ProductServiceImpl implements ProductService {
                 : null;
         User owner = null;
         if (actor != null && actor.getRole() == Role.PRODUCT_OWNER) {
+            if(!categoryManagers.manages(actor.getId(),request.getCategoryId()))throw new AccessDeniedException("Danh mục không thuộc phạm vi quản lý của bạn.");
             if (request.getOwnerId() != null && !request.getOwnerId().equals(actor.getId())) {
                 throw new AccessDeniedException("Product Owner chỉ được tạo sản phẩm thuộc quyền quản lý của chính mình.");
             }
@@ -88,7 +90,11 @@ public class ProductServiceImpl implements ProductService {
 
         validateProductOwnership(product, currentUsername);
 
-        if (request.getCategoryId() != null) product.setCategory(categoryService.requireAssignable(request.getCategoryId()));
+        if (request.getCategoryId() != null) {
+            var actor=userRepository.findByUsername(currentUsername==null?"":currentUsername).orElse(null);
+            if(actor!=null&&actor.getRole()==Role.PRODUCT_OWNER&&!categoryManagers.manages(actor.getId(),request.getCategoryId()))throw new AccessDeniedException("Không được chuyển sản phẩm sang danh mục ngoài phạm vi quản lý.");
+            product.setCategory(categoryService.requireAssignable(request.getCategoryId()));
+        }
         productMapper.updateEntity(product, request);
         product.setName(request.getName().trim());
         if (request.getOwnerId() != null) {
@@ -116,6 +122,19 @@ public class ProductServiceImpl implements ProductService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm có ID: " + id));
         return productMapper.toResponse(product);
     }
+
+    @Override
+    @Transactional
+    public ProductResponse updateProductImage(Long id, String imageUrl, String currentUsername) {
+        Product product = productRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm có ID: " + id));
+        validateProductOwnership(product, currentUsername);
+        product.setImageUrl(imageUrl);
+        return productMapper.toResponse(productRepository.saveAndFlush(product));
+    }
+
+    @Override @Transactional(readOnly=true)
+    public void requireManagement(Long id,String currentUsername){validateProductOwnership(productRepository.findById(id).orElseThrow(()->new ResourceNotFoundException("Không tìm thấy sản phẩm.")),currentUsername);}
 
     @Override
     @Transactional(readOnly = true)
@@ -208,9 +227,15 @@ public class ProductServiceImpl implements ProductService {
         }
         User user = userRepository.findByUsername(currentUsername).orElse(null);
         if (user != null && user.getRole() == Role.PRODUCT_OWNER) {
-            if (product.getOwner() != null && !product.getOwner().getId().equals(user.getId())) {
-                throw new AccessDeniedException("Bạn không có quyền chỉnh sửa sản phẩm của Product Owner khác.");
+            if (!categoryManagers.manages(user.getId(),product.getCategory()==null?null:product.getCategory().getId())) {
+                throw new AccessDeniedException("Bạn không được phân công quản lý danh mục của sản phẩm.");
             }
         }
+    }
+    @Override @Transactional(readOnly=true)
+    public Page<ProductResponse> managedProducts(String keyword,String status,Pageable pageable){
+        var userId=categoryManagers.currentPO();var ids=userId==null?List.<Long>of():categoryManagers.categoryIds(userId);
+        if(userId!=null&&ids.isEmpty())return Page.empty(pageable);
+        return searchProducts(keyword,status,ids,null,null,null,pageable);
     }
 }

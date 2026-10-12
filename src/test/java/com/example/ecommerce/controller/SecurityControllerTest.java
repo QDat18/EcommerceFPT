@@ -107,9 +107,10 @@ class SecurityControllerTest {
     }
 
     @Test
-    void productOwnerStillCannotUseAdminOnlyCrud() throws Exception {
+    void productOwnerCrudIsCheckedByServiceScope() throws Exception {
+        doThrow(new org.springframework.security.access.AccessDeniedException("Danh mục ngoài phạm vi.")).when(products).deleteProduct(1L,"po");
         mvc.perform(delete("/api/products/1").with(user("po").roles("PRODUCT_OWNER"))).andExpect(status().isForbidden());
-        verifyNoInteractions(products);
+        verify(products).deleteProduct(1L,"po");
     }
 
     @Test

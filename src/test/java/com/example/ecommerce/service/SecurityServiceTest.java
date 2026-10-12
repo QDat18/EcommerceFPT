@@ -28,7 +28,7 @@ class SecurityServiceTest {
         UserRepository users = mock(UserRepository.class);
         CustomerMapper mapper = mock(CustomerMapper.class);
         CustomerServiceImpl service = new CustomerServiceImpl(customers, mapper,
-                mock(OrderRepository.class), users, mock(RefreshTokenService.class));
+                mock(OrderRepository.class), users, mock(RefreshTokenService.class), mock(CategoryManagerService.class));
         User alice = User.builder().id(1L).username("alice").role(Role.USER).build();
         User bob = User.builder().id(2L).username("bob").role(Role.USER).build();
         when(users.findByUsername("alice")).thenReturn(Optional.of(alice));
@@ -43,7 +43,7 @@ class SecurityServiceTest {
         UserRepository users = mock(UserRepository.class);
         CustomerMapper mapper = mock(CustomerMapper.class);
         CustomerServiceImpl service = new CustomerServiceImpl(customers, mapper,
-                mock(OrderRepository.class), users, mock(RefreshTokenService.class));
+                mock(OrderRepository.class), users, mock(RefreshTokenService.class), mock(CategoryManagerService.class));
         User alice = User.builder().id(1L).username("alice").role(Role.USER).build();
         Customer customer = Customer.builder().id(1L).user(alice).build();
         when(users.findByUsername("alice")).thenReturn(Optional.of(alice));
@@ -58,7 +58,7 @@ class SecurityServiceTest {
         UserRepository users = mock(UserRepository.class);
         RefreshTokenService refresh = mock(RefreshTokenService.class);
         CustomerServiceImpl service = new CustomerServiceImpl(customers, mock(CustomerMapper.class),
-                mock(OrderRepository.class), users, refresh);
+                mock(OrderRepository.class), users, refresh, mock(CategoryManagerService.class));
         User admin = User.builder().id(9L).username("admin").role(Role.ADMIN).build();
         User alice = User.builder().id(1L).username("alice").role(Role.USER).status("ACTIVE").build();
         Customer customer = Customer.builder().id(1L).user(alice).status("ACTIVE").build();
@@ -79,7 +79,7 @@ class SecurityServiceTest {
         ProductRepository products = mock(ProductRepository.class);
         UserRepository users = mock(UserRepository.class);
         ProductServiceImpl service = new ProductServiceImpl(products, mock(ProductMapper.class),
-                mock(CategoryService.class), mock(OrderItemRepository.class), users);
+                mock(CategoryService.class), mock(OrderItemRepository.class), users, mock(com.example.ecommerce.service.CategoryManagerService.class));
         Product product = Product.builder().id(1L).name("Product").build();
         User admin = User.builder().id(9L).username("admin").role(Role.ADMIN).build();
         User po = User.builder().id(2L).username("po").role(Role.PRODUCT_OWNER).build();
@@ -110,3 +110,4 @@ class SecurityServiceTest {
         verifyNoInteractions(refresh, blacklist);
     }
 }
+

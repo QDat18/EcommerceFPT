@@ -46,6 +46,9 @@ public class OrderCleanupScheduler {
         for (Order order : expiredOrders.getContent()) {
             order = orderRepository.findForPayment(order.getId()).orElseThrow();
             if (order.getStatus() != OrderStatus.PENDING && order.getStatus() != OrderStatus.RETURNED) continue;
+            if (order.getPaidAt()!=null) continue;
+            LocalDateTime latest=order.getUpdatedAt()!=null?order.getUpdatedAt():order.getCreatedAt();
+            if(latest!=null&&!latest.isBefore(cutoff))continue;
             states.transition(order, OrderStatus.CANCELLED, "ORDER_EXPIRED", "SYSTEM");
             orderRepository.save(order);
             orderNotificationService.record(order, OrderStatus.CANCELLED, false);

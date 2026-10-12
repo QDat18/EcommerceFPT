@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+ <changeSet id="category-po-approval" author="codex">
+  <sql><![CDATA[
+   CREATE TABLE category_manager(category_id BIGINT PRIMARY KEY REFERENCES category(id),user_id BIGINT NOT NULL REFERENCES users(id),assigned_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP);
+   CREATE INDEX idx_category_manager_user ON category_manager(user_id);
+   CREATE TABLE category_assignment_audit(id BIGSERIAL PRIMARY KEY,user_id BIGINT NOT NULL REFERENCES users(id),assigned_by BIGINT NOT NULL REFERENCES users(id),category_ids TEXT NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP);
+   ALTER TABLE order_item ADD COLUMN category_id_snapshot BIGINT REFERENCES category(id);
+   UPDATE order_item i SET category_id_snapshot=p.category_id FROM product p WHERE p.id=i.product_id;
+   CREATE TABLE order_category_approval(
+    id BIGSERIAL PRIMARY KEY,order_id BIGINT NOT NULL REFERENCES orders(id),category_id BIGINT REFERENCES category(id),
+    category_name VARCHAR(100) NOT NULL,assigned_user_id BIGINT REFERENCES users(id),status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+    decided_by VARCHAR(50),decided_at TIMESTAMPTZ,note VARCHAR(500),
+    CONSTRAINT uk_order_category_approval UNIQUE NULLS NOT DISTINCT(order_id,category_id),
+    CONSTRAINT ck_category_approval_status CHECK(status IN ('PENDING','APPROVED','REJECTED','CANCELLED')));
+   CREATE INDEX idx_category_approval_assignee ON order_category_approval(assigned_user_id,order_id);
+   INSERT INTO order_category_approval(order_id,category_id,category_name,status)
+   SELECT DISTINCT o.id,i.category_id_snapshot,coalesce(c.name,'Chưa có danh mục'),
+    CASE WHEN o.status='PENDING' THEN 'PENDING' WHEN o.status='REJECTED' THEN 'REJECTED' WHEN o.status='CANCELLED' THEN 'CANCELLED' ELSE 'APPROVED' END
+   FROM orders o JOIN order_item i ON i.order_id=o.id LEFT JOIN category c ON c.id=i.category_id_snapshot;
+   UPDATE orders SET approval_status='PENDING',approved_by=NULL,approved_at=NULL WHERE status='PENDING';
+  ]]></sql>
+ </changeSet>
+</databaseChangeLog>

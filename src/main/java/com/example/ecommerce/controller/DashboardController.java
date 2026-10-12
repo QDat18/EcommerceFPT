@@ -9,9 +9,10 @@ import java.util.Map;
 @RestController @RequiredArgsConstructor @PreAuthorize("hasAnyRole('ADMIN', 'PRODUCT_OWNER')")
 public class DashboardController {
     private final DashboardService dashboard;
+    private final com.example.ecommerce.service.CategoryManagerService managers;
     @GetMapping("/api/admin/dashboard")
     public Map<String,Object> get(@RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam(defaultValue="parallel") String mode) {
-        return dashboard.get(date==null?LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")):date,mode);
+        var day=date==null?LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")):date;var po=managers.currentPO();return po==null?dashboard.get(day,mode):dashboard.get(day,mode,po);
     }
 }

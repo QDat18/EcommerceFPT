@@ -20,7 +20,7 @@ class ProductCategoryTest {
     private final CategoryService categories = mock(CategoryService.class);
     private final UserRepository users = mock(UserRepository.class);
     private final ProductMapper mapper = Mappers.getMapper(ProductMapper.class);
-    private final ProductServiceImpl service = new ProductServiceImpl(products, mapper, categories, mock(OrderItemRepository.class), users);
+    private final ProductServiceImpl service = new ProductServiceImpl(products, mapper, categories, mock(OrderItemRepository.class), users, mock(CategoryManagerService.class));
     @Test void createResolvesCategoryAndResponseHasIdsLabelsAndOwner() {
         var category=Category.builder().id(1L).name("iPhone").slug("iphone").build();
         var request=new CreateProductRequest();request.setName(" iPhone Test ");request.setCategoryId(1L);request.setPrice(BigDecimal.TEN);request.setStock(1);request.setOwnerId(3L);
@@ -63,7 +63,7 @@ class ProductCategoryTest {
         var category=Category.builder().id(1L).build();when(categories.requireAssignable(1L)).thenReturn(category);
         when(users.findByUsername("admin")).thenReturn(Optional.of(User.builder().role(Role.ADMIN).build()));
         var file=new MockMultipartFile("file","sample.csv","text/csv","name,price,stock,status\niPhone Test,100,1,ACTIVE\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        var result=new ProductImportService(products,users,categories).importProductsFromCsv(file,"admin",1L);
+        var result=new ProductImportService(products,users,categories,mock(CategoryManagerService.class)).importProductsFromCsv(file,"admin",1L);
         assertThat(result.getSuccess()).isEqualTo(1);
         verify(products).saveAll(argThat(batch->{var p=batch.iterator().next();return p.getCategory()==category;}));
     }

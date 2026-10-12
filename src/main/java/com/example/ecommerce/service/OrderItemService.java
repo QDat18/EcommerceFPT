@@ -23,6 +23,8 @@ public class OrderItemService {
     private final VoucherRepository vouchers;
     private final VoucherService voucherService;
     private final OrderMapper mapper;
+    private final OrderStatusHistoryRepository history;
+    private final OrderCategoryApprovalService categoryApprovals;
 
     @Transactional
     public OrderResponse add(Long id, Long productId, Integer quantity, String actor) {
@@ -35,11 +37,11 @@ public class OrderItemService {
         if (next > 99) throw rule(HttpStatus.BAD_REQUEST, "QUANTITY_LIMIT_EXCEEDED", "Số lượng sau khi gộp vượt 99");
         adjustStock(product, quantity);
         if (item == null) {
-            item = OrderItem.builder().product(product).unitPrice(product.getPrice()).build();
+            item = OrderItem.builder().product(product).categoryIdSnapshot(product.getCategory()==null?null:product.getCategory().getId()).unitPrice(product.getPrice()).build();
             order.addOrderItem(item);
         }
         setQuantity(item, next);
-        return saveRecalculated(order);
+        return saveRecalculated(order,actor);
     }
 
     @Transactional
@@ -50,7 +52,7 @@ public class OrderItemService {
         requireActive(item.getProduct());
         adjustStock(item.getProduct(), quantity - item.getQuantity());
         setQuantity(item, quantity);
-        return saveRecalculated(order);
+        return saveRecalculated(order,actor);
     }
 
     @Transactional
@@ -60,7 +62,7 @@ public class OrderItemService {
         requireActive(item.getProduct());
         adjustStock(item.getProduct(), -item.getQuantity());
         order.getItems().remove(item);
-        return saveRecalculated(order);
+        return saveRecalculated(order,actor);
     }
 
     private Order editableOrder(Long id, String actor) {
@@ -96,7 +98,7 @@ public class OrderItemService {
         item.setSubtotal(item.getUnitPrice().multiply(BigDecimal.valueOf(quantity)));
     }
 
-    private OrderResponse saveRecalculated(Order order) {
+    private OrderResponse saveRecalculated(Order order,String actor) {
         BigDecimal subtotal = order.getItems().stream().map(OrderItem::getSubtotal).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal discount = BigDecimal.ZERO;
         if (order.getVoucherCode() != null) {
@@ -106,7 +108,12 @@ public class OrderItemService {
         }
         order.setDiscountAmount(discount);
         order.setTotalAmount(subtotal.subtract(discount).max(BigDecimal.ZERO));
+        if("APPROVED".equals(order.getApprovalStatus())){
+            order.setApprovalStatus("PENDING");order.setApprovedBy(null);order.setApprovedAt(null);
+            history.save(OrderStatusHistory.builder().order(order).previousStatus(OrderStatus.PENDING).newStatus(OrderStatus.PENDING).reason("ORDER_APPROVAL_INVALIDATED").changedBy(actor).createdAt(java.time.Instant.now()).build());
+        }
         orders.saveAndFlush(order);
+        categoryApprovals.rebuild(order,true);
         return mapper.toResponse(order);
     }
 

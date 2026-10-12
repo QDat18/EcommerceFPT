@@ -14,6 +14,7 @@ import java.time.Instant;
 @Service @RequiredArgsConstructor
 public class OrderStateTransitionService {
     private final OrderStatusHistoryRepository history;
+    private final OrderCancellationStateService cancellation;
 
     public void requireAllowed(OrderStatus current, OrderStatus next) {
         boolean allowed=switch(current) {
@@ -31,7 +32,14 @@ public class OrderStateTransitionService {
     public void transition(Order order,OrderStatus next,String reason,String actor) {
         OrderStatus previous=order.getStatus();
         requireAllowed(previous,next);
-        if(next==OrderStatus.CANCELLED || next==OrderStatus.REJECTED) restoreStock(order);
+        if(next==OrderStatus.COMPLETED && order.getPaidAt()==null)
+            throw new BusinessRuleException(HttpStatus.CONFLICT,"ORDER_NOT_PAID","Chỉ hoàn thành đơn đã thanh toán.");
+        if(next==OrderStatus.CANCELLED || next==OrderStatus.REJECTED) {
+            if(order.getPaidAt()!=null)
+                throw new BusinessRuleException(HttpStatus.CONFLICT,"ORDER_ALREADY_PAID","Không được hủy đơn đã thanh toán; cần xử lý hoàn tiền riêng.");
+            cancellation.close(order,next,reason);
+            restoreStock(order);
+        }
         order.setStatus(next);
         history.save(OrderStatusHistory.builder().order(order).previousStatus(previous).newStatus(next)
                 .reason(reason).changedBy(actor==null?"SYSTEM":actor).createdAt(Instant.now()).build());

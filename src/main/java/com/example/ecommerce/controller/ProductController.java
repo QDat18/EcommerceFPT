@@ -40,6 +40,10 @@ public class ProductController {
     private final ProductImportService productImportService;
     private final ProductImageUpdateService productImageUpdateService;
 
+    @GetMapping("/managed") @PreAuthorize("hasAnyRole('ADMIN','PRODUCT_OWNER')")
+    @Operation(summary="Sản phẩm trong phạm vi quản lý",description="ADMIN xem toàn bộ; PO chỉ xem sản phẩm thuộc category hiện được giao. Chưa phân công trả trang rỗng.")
+    public Page<ProductResponse> managed(@RequestParam(required=false) String keyword,@RequestParam(required=false) String status,@ParameterObject Pageable pageable){return productService.managedProducts(keyword,status,pageable);}
+
     @Operation(summary = "Nhập sản phẩm từ file CSV", description = """
             Dành cho ADMIN hoặc PRODUCT_OWNER. Gửi multipart/form-data với field file là CSV UTF-8,
             dung lượng tối đa 50 MB; header phải đúng thứ tự name,price,stock,status.
@@ -64,7 +68,7 @@ public class ProductController {
     }
 
     @Operation(summary = "Tạo sản phẩm mới", description = """
-            Chỉ ADMIN được tạo sản phẩm. Gửi JSON bắt buộc name, price, stock, categoryId; các trường tùy chọn là
+            ADMIN hoặc PO được phân công danh mục được tạo sản phẩm. Gửi JSON bắt buộc name, price, stock, categoryId; các trường tùy chọn là
             status, ownerId, imageUrl. ImageUrl tùy chọn, tối đa 2048 ký tự; backend chỉ lưu đường dẫn ảnh.
             Tên không được trống; giá phải lớn hơn 0, stock bắt buộc và không âm.
             Price bắt buộc; categoryId lấy từ GET /api/categories, phải tồn tại và ACTIVE.
@@ -80,13 +84,17 @@ public class ProductController {
             @ApiResponse(responseCode = "404", description = "Không tìm thấy tài khoản ownerId")
     })
     @PostMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN','PRODUCT_OWNER')")
     public ResponseEntity<ProductResponse> createProduct(@Valid @RequestBody CreateProductRequest request, Principal principal){
         return new ResponseEntity<>(productService.createProduct(request, principal.getName()), HttpStatus.CREATED);
     }
 
-    @Operation(summary = "Cập nhật sản phẩm", description = """
-            Chỉ ADMIN được cập nhật sản phẩm theo ID. Gửi JSON gồm name, price, stock, status,
+    @Operation(summary = "Cập nhật sản phẩm và upload ảnh", description = """
+            Hỗ trợ application/json hoặc multipart/form-data trên cùng đường dẫn.
+            Với multipart: part data (application/json) chứa thông tin sản phẩm, part image tùy chọn JPEG/PNG
+            tối đa 5 MB và 25 triệu pixel. Có image sẽ upload Cloudinary và thay imageUrl;
+            không có image và imageUrl null giữ ảnh hiện tại. Chọn Request body content type trong Swagger.
+            ADMIN hoặc PO được phân công danh mục được cập nhật sản phẩm theo ID. Gửi JSON gồm name, price, stock, status,
             categoryId và ownerId nếu cần đổi danh mục/người quản lý. Name bắt buộc; giá nếu có phải dương,
             stock nếu có phải không âm. Đây là PUT, không phải cập nhật từng trường bằng PATCH:
             price/stock/status bỏ qua hoặc null sẽ giữ giá trị hiện tại.
@@ -104,7 +112,7 @@ public class ProductController {
             @ApiResponse(responseCode = "409", description = "CONCURRENT_MODIFICATION: sản phẩm vừa được thay đổi bởi giao dịch khác")
     })
     @PutMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN','PRODUCT_OWNER')")
     public ResponseEntity<ProductResponse> updateProduct(
             @Parameter(description = "ID sản phẩm cần cập nhật", example = "10") @PathVariable Long id,
             @Valid @RequestBody UpdateProductRequest request, Principal principal){
@@ -112,7 +120,7 @@ public class ProductController {
     }
 
     @Operation(summary = "Cập nhật sản phẩm và upload ảnh", description = """
-            Dành cho ADMIN. Gửi multipart/form-data gồm part data (application/json) chứa UpdateProductRequest
+            Dành cho ADMIN hoặc PO được phân công danh mục. Gửi multipart/form-data gồm part data (application/json) chứa UpdateProductRequest
             và part image tùy chọn là ảnh JPEG/PNG tối đa 5 MB (5 × 1024 × 1024 byte), tối đa 25 triệu điểm ảnh.
             Gửi đầy đủ name/price/stock/status như PUT JSON. Khi có image, backend upload Cloudinary và thay imageUrl;
             imageUrl trong data bị bỏ qua. Khi không có image và imageUrl null, giữ ảnh hiện tại.
@@ -130,9 +138,10 @@ public class ProductController {
             @ApiResponse(responseCode = "503", description = "IMAGE_STORAGE_NOT_CONFIGURED: thiếu cấu hình Cloudinary")
     })
     @PutMapping(value = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN','PRODUCT_OWNER')")
     public ResponseEntity<ProductResponse> updateProductWithImage(
             @PathVariable Long id,
+            @Parameter(content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE))
             @Valid @RequestPart("data") UpdateProductRequest request,
             @RequestPart(value = "image", required = false) MultipartFile image,
             Principal principal) {
@@ -234,7 +243,7 @@ public class ProductController {
     }
 
     @Operation(summary = "Ngừng hoạt động sản phẩm", description = """
-            Chỉ ADMIN được gọi. Đây là xóa mềm: chuyển status thành INACTIVE, không xóa bản ghi khỏi DB.
+            ADMIN hoặc PO được phân công danh mục được gọi. Đây là xóa mềm: chuyển status thành INACTIVE, không xóa bản ghi khỏi DB.
             Chỉ thực hiện nếu sản phẩm chưa xuất hiện trong bất kỳ order_item nào, kể cả đơn đã hủy hoặc chưa thanh toán.
             Nếu đã có trong đơn, trả 400 và giữ dữ liệu. Không thay đổi stock, giá hoặc các đơn hàng hiện có.
             Thành công trả HTTP 204 không body; sản phẩm vẫn tra cứu được bằng GET theo ID.
@@ -247,7 +256,7 @@ public class ProductController {
             @ApiResponse(responseCode = "409", description = "CONCURRENT_MODIFICATION: dữ liệu sản phẩm vừa được cập nhật")
     })
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN','PRODUCT_OWNER')")
     public ResponseEntity<Void> deleteProduct(
             @Parameter(description = "ID sản phẩm chưa xuất hiện trong đơn hàng", example = "10") @PathVariable Long id,
             Principal principal){
@@ -256,3 +265,4 @@ public class ProductController {
     }
 
 }
+

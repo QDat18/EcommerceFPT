@@ -20,6 +20,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(controllers={OrderItemController.class,CheckoutController.class,PaymentCallbackController.class,RevenueReportController.class,DashboardController.class,AdminEmailController.class})
 @Import(SecurityConfig.class)
 class RequirementsApiTest {
+    @org.junit.jupiter.api.BeforeEach void adminDashboardScope(){when(categoryManagers.currentPO()).thenReturn(null);}
+    @MockitoBean com.example.ecommerce.service.CategoryManagerService categoryManagers;
     @Autowired private MockMvc mvc;
     @MockitoBean private JwtTokenProvider tokens;
     @MockitoBean private UserDetailsService users;
@@ -51,10 +53,11 @@ class RequirementsApiTest {
                 .content("{\"paymentId\":1,\"orderId\":1,\"amount\":100,\"result\":\"SUCCESS\",\"signature\":\"bad\"}"))
                 .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("INVALID_SIGNATURE"));
     }
-    @Test void dashboardAndRevenueReportAreAdminOnly() throws Exception {
-        mvc.perform(get("/api/admin/dashboard").with(user("po").roles("PRODUCT_OWNER"))).andExpect(status().isForbidden());
+    @Test void dashboardSupportsManagersAndRevenueReportIsAdminOnly() throws Exception {
+        mvc.perform(get("/api/admin/dashboard").with(user("po").roles("PRODUCT_OWNER"))).andExpect(status().isOk());
         mvc.perform(get("/api/reports/RPT_REVENUE_DAILY").with(user("po").roles("PRODUCT_OWNER"))).andExpect(status().isForbidden());
-        verifyNoInteractions(dashboard,definitions);
+        verify(dashboard).get(any(),eq("parallel"));
+        verifyNoInteractions(definitions);
     }
     @Test void partialDashboardIs200AndRejectedDashboardIs503() throws Exception {
         when(dashboard.get(any(),eq("parallel"))).thenReturn(Map.of("partial",true,"failedParts",List.of("top5Products")));

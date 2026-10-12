@@ -17,6 +17,9 @@ public interface ProductService {
     ProductResponse updateProduct(Long id, UpdateProductRequest request, String currentUsername);
 
     ProductResponse getProductById(Long id);
+    ProductResponse updateProductImage(Long id, String imageUrl, String currentUsername);
+    void requireManagement(Long id,String currentUsername);
+    Page<ProductResponse> managedProducts(String keyword,String status,Pageable pageable);
     List<ProductResponse> getSimilarProducts(Long id);
     List<ProductResponse> getFrequentlyBoughtTogether(Long id);
     Page<ProductResponse> getAllProducts(Pageable pageable);

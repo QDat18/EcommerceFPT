@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+ <changeSet id="v23-order-creation-approval" author="codex">
+  <sql>
+   ALTER TABLE orders ADD COLUMN approval_status VARCHAR(20) NOT NULL DEFAULT 'PENDING';
+   ALTER TABLE orders ADD COLUMN approved_by VARCHAR(50);
+   ALTER TABLE orders ADD COLUMN approved_at TIMESTAMP WITH TIME ZONE;
+   UPDATE orders SET approval_status='APPROVED' WHERE status IN ('AWAITING_PAYMENT','PAID','CONFIRMED','COMPLETED');
+   ALTER TABLE orders ADD CONSTRAINT ck_order_approval_status CHECK (approval_status IN ('PENDING','APPROVED'));
+  </sql>
+ </changeSet>
+</databaseChangeLog>

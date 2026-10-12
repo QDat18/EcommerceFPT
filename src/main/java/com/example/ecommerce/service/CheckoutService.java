@@ -47,8 +47,10 @@ public class CheckoutService {
             }
             jdbc.update("DELETE FROM checkout_request WHERE idempotency_key=?",key);
         }
-        if(order.getStatus()!=OrderStatus.PENDING || order.getItems().isEmpty() || order.getTotalAmount().signum()<=0)
-            throw rule(HttpStatus.CONFLICT,"ORDER_NOT_CHECKOUTABLE","Đơn hàng phải ở PENDING, có item và số tiền dương");
+        if(order.getStatus()==OrderStatus.PENDING && !"APPROVED".equals(order.getApprovalStatus()))
+            throw rule(HttpStatus.CONFLICT,"ORDER_NOT_APPROVED","Đơn hàng chưa được ADMIN/PO duyệt. Chưa được gửi yêu cầu thanh toán.");
+        if(order.getStatus()!=OrderStatus.PENDING || order.getPaidAt()!=null || order.getItems().isEmpty() || order.getTotalAmount().signum()<=0)
+            throw rule(HttpStatus.CONFLICT,"ORDER_NOT_CHECKOUTABLE","Đơn phải ở PENDING, được duyệt, có item và số tiền dương");
         Instant now=Instant.now();
         Payment payment=payments.save(Payment.builder().order(order).amount(order.getTotalAmount()).createdAt(now).expiresAt(now.plus(timeout)).build());
         states.transition(order,OrderStatus.AWAITING_PAYMENT,"CHECKOUT",actor);

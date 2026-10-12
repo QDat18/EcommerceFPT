@@ -32,6 +32,7 @@ public class CustomerServiceImpl implements CustomerService {
     private final OrderRepository orderRepository;
     private final UserRepository userRepository;
     private final RefreshTokenService refreshTokenService;
+    private final com.example.ecommerce.service.CategoryManagerService categoryManagers;
 
     @Override
     @Transactional
@@ -98,6 +99,7 @@ public class CustomerServiceImpl implements CustomerService {
 
         if (StringUtils.hasText(currentUsername)) {
             User user = userRepository.findByUsername(currentUsername).orElse(null);
+            if(user!=null&&user.getRole()==Role.PRODUCT_OWNER&&!categoryManagers.customerVisible(user.getId(),id))throw new AccessDeniedException("Khách hàng không thuộc các đơn được giao cho bạn.");
             if (user != null && user.getRole() == Role.USER) {
                 if (customer.getUser() == null || !customer.getUser().getId().equals(user.getId())) {
                     throw new AccessDeniedException("Bạn không có quyền truy cập thông tin khách hàng này.");
@@ -136,6 +138,7 @@ public class CustomerServiceImpl implements CustomerService {
     @Override
     @Transactional(readOnly = true)
     public Page<CustomerResponse> getAllCustomers(Pageable pageable) {
+        var userId=categoryManagers.currentPO();if(userId!=null)return customerRepository.findAssigned(userId,pageable).map(customerMapper::toResponse);
         return customerRepository.findAll(pageable)
                 .map(customerMapper::toResponse);
     }

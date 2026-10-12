@@ -50,6 +50,13 @@ public class Order {
     private long version;
 
     private LocalDateTime paidAt;
+    @Builder.Default
+    @Column(name="approval_status",nullable=false,length=20)
+    private String approvalStatus="PENDING";
+    @Column(name="approved_by",length=50)
+    private String approvedBy;
+    @Column(name="approved_at")
+    private java.time.Instant approvedAt;
     private String paymentReference;
     private String paymentMethod;
 

@@ -53,6 +53,7 @@ public class OrderServiceImpl implements OrderService {
     private final VoucherService voucherService;
     private final com.example.ecommerce.service.OrderStateTransitionService states;
     private final com.example.ecommerce.repository.OrderStatusHistoryRepository statusHistory;
+    private final com.example.ecommerce.service.OrderCategoryApprovalService categoryApprovals;
 
     @Override
     @Transactional
@@ -77,10 +78,8 @@ public class OrderServiceImpl implements OrderService {
 
         order.setTotalAmount(totalAmount);
         Order savedOrder = orderRepository.save(order);
-
-        // Tự động khởi tạo Ticket gửi đến Product Owner của sản phẩm trong đơn hàng
-        purchaseTicketService.createTicketsForOrder(savedOrder, currentUser,
-                "Khách hàng tạo đơn hàng mới, gửi yêu cầu duyệt tới Product Owner");
+        orderRepository.flush();
+        categoryApprovals.rebuild(savedOrder, false);
 
         recordOrderCreation(savedOrder, currentUser, customer);
 
@@ -114,8 +113,9 @@ public class OrderServiceImpl implements OrderService {
                 && !((currentStatus == OrderStatus.PENDING && newStatus == OrderStatus.CANCELLED)
                 || (currentStatus == OrderStatus.PAID && newStatus == OrderStatus.CONFIRMED)
                 || (currentStatus == OrderStatus.CONFIRMED && newStatus == OrderStatus.COMPLETED))) {
-            if (newStatus != OrderStatus.CANCELLED && newStatus != OrderStatus.CONFIRMED && newStatus != OrderStatus.COMPLETED)
+            if (newStatus != OrderStatus.CANCELLED && newStatus != OrderStatus.CONFIRMED && newStatus != OrderStatus.COMPLETED) {
                 throw new AccessDeniedException("Product Owner chỉ được hủy, xác nhận hoặc hoàn thành đơn.");
+            }
             throw new com.example.ecommerce.exception.BusinessRuleException(org.springframework.http.HttpStatus.CONFLICT,
                     "INVALID_ORDER_TRANSITION", "Không được chuyển " + currentStatus + " sang " + newStatus);
         }
@@ -177,6 +177,16 @@ public class OrderServiceImpl implements OrderService {
         return orderMapper.toResponse(updatedOrder);
     }
 
+    private User currentPO() {
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null) {
+            return null;
+
+        }
+        var user = userRepository.findByUsername(auth.getName()).orElse(null);
+        return user != null && user.getRole() == Role.PRODUCT_OWNER ? user : null;
+    }
+
     private User findCurrentUser(String currentUsername) {
         return StringUtils.hasText(currentUsername)
                 ? userRepository.findByUsername(currentUsername).orElse(null) : null;
@@ -189,8 +199,6 @@ public class OrderServiceImpl implements OrderService {
                     .orElseThrow(() -> new ResourceNotFoundException(
                             "Không tìm thấy khách hàng có ID: " + request.getCustomerId()));
 
-            // Kiểm tra bảo mật: Nếu là tài khoản USER thông thường, không được phép tạo đơn
-            // bằng customerId của người khác
             if (currentUser != null && currentUser.getRole() == Role.USER) {
                 if (customer.getUser() != null && !customer.getUser().getId().equals(currentUser.getId())) {
                     throw new DataConstraintException("Bạn không có quyền tạo đơn hàng cho khách hàng khác.");
@@ -233,8 +241,10 @@ public class OrderServiceImpl implements OrderService {
         for (OrderItemRequest item : items) {
             com.example.ecommerce.service.OrderItemService.validateQuantity(item.getQuantity());
             int quantity = merged.getOrDefault(item.getProductId(), 0) + item.getQuantity();
-            if (quantity > 99) throw new com.example.ecommerce.exception.BusinessRuleException(
-                    org.springframework.http.HttpStatus.BAD_REQUEST, "QUANTITY_LIMIT_EXCEEDED", "Số lượng sau khi gộp vượt 99");
+            if (quantity > 99) {
+                throw new com.example.ecommerce.exception.BusinessRuleException(
+                        org.springframework.http.HttpStatus.BAD_REQUEST, "QUANTITY_LIMIT_EXCEEDED", "Số lượng sau khi gộp vượt 99");
+            }
             merged.put(item.getProductId(), quantity);
         }
         items = merged.entrySet().stream().map(e -> OrderItemRequest.builder().productId(e.getKey()).quantity(e.getValue()).build()).toList();
@@ -264,9 +274,11 @@ public class OrderServiceImpl implements OrderService {
             throw new ResourceNotFoundException("Không tìm thấy sản phẩm có ID: " + itemReq.getProductId());
         }
         com.example.ecommerce.service.OrderItemService.requireActive(product);
-        if (product.getStock() < itemReq.getQuantity()) throw new com.example.ecommerce.exception.BusinessRuleException(
-                org.springframework.http.HttpStatus.CONFLICT, "INSUFFICIENT_STOCK",
-                "Sản phẩm " + product.getId() + " chỉ còn " + product.getStock() + ", yêu cầu " + itemReq.getQuantity());
+        if (product.getStock() < itemReq.getQuantity()) {
+            throw new com.example.ecommerce.exception.BusinessRuleException(
+                    org.springframework.http.HttpStatus.CONFLICT, "INSUFFICIENT_STOCK",
+                    "Sản phẩm " + product.getId() + " chỉ còn " + product.getStock() + ", yêu cầu " + itemReq.getQuantity());
+        }
 
     }
 
@@ -275,6 +287,7 @@ public class OrderServiceImpl implements OrderService {
         BigDecimal subtotal = unitPrice.multiply(BigDecimal.valueOf(itemReq.getQuantity()));
         return OrderItem.builder()
                 .product(product)
+                .categoryIdSnapshot(product.getCategory() == null ? null : product.getCategory().getId())
                 .quantity(itemReq.getQuantity())
                 .unitPrice(unitPrice)
                 .subtotal(subtotal)
@@ -307,18 +320,18 @@ public class OrderServiceImpl implements OrderService {
                 .previousStatus(null)
                 .newStatus(OrderStatus.PENDING)
                 .action("CREATE_ORDER")
-                .note("Đơn hàng mới được tạo thành công, đã phát hành ticket chờ Product Owner duyệt.")
+                .note("Đơn hàng mới được tạo; chờ duyệt các nhóm danh mục.")
                 .build();
         orderApprovalHistoryRepository.save(initialHistory);
     }
 
     private User requireStatusEditor(String currentUsername) {
-        // ADMIN and PRODUCT_OWNER are authorized by the controller. Keep legacy
+        // ADMIN controls whole-order transitions. Keep legacy
         // internal calls without a principal; reject other authenticated roles.
         User currentUser = null;
         if (StringUtils.hasText(currentUsername)) {
             currentUser = userRepository.findByUsername(currentUsername).orElse(null);
-            if (currentUser == null || (currentUser.getRole() != Role.ADMIN && currentUser.getRole() != Role.PRODUCT_OWNER)) {
+            if (currentUser == null || currentUser.getRole() != Role.ADMIN) {
                 throw new AccessDeniedException(
                         "Bạn không có quyền duyệt đơn hàng.");
             }
@@ -329,9 +342,10 @@ public class OrderServiceImpl implements OrderService {
 
     private void validateStatusChange(Order order, OrderStatus currentStatus, UpdateOrderStatusRequest request) {
         OrderStatus newStatus = request.getStatus();
-        if (newStatus == OrderStatus.PAID || newStatus == OrderStatus.AWAITING_PAYMENT)
+        if (newStatus == OrderStatus.PAID || newStatus == OrderStatus.AWAITING_PAYMENT) {
             throw new com.example.ecommerce.exception.BusinessRuleException(org.springframework.http.HttpStatus.CONFLICT,
                     "INVALID_ORDER_TRANSITION", "Chỉ checkout/callback được chuyển trạng thái thanh toán");
+        }
         if (order.getPaidAt() != null && newStatus == OrderStatus.CANCELLED) {
             throw new DataConstraintException("Không thể hủy đơn đã thanh toán. Cần quy trình hoàn tiền riêng.");
         }
@@ -342,22 +356,30 @@ public class OrderServiceImpl implements OrderService {
         // Bắt buộc phải có lý do/ghi chú khi từ chối hoặc trả lại đơn hàng
         if ((newStatus == OrderStatus.REJECTED || newStatus == OrderStatus.RETURNED)
                 && !StringUtils.hasText(request.getNote())) {
-            throw new DataConstraintException("Vui lòng cung cấp lý do/ghi chú khi " +
-                    (newStatus == OrderStatus.REJECTED ? "từ chối" : "trả lại") + " đơn hàng.");
+            throw new DataConstraintException("Vui lòng cung cấp lý do/ghi chú khi "
+                    + (newStatus == OrderStatus.REJECTED ? "từ chối" : "trả lại") + " đơn hàng.");
         }
     }
 
     private void recordStatusChange(Order updatedOrder, User currentUser, String currentUsername, OrderStatus currentStatus, UpdateOrderStatusRequest request) {
         OrderStatus newStatus = request.getStatus();
         String actionName = switch (newStatus) {
-            case CONFIRMED -> "APPROVE";
-            case REJECTED -> "REJECT";
-            case RETURNED -> "RETURN";
-            case COMPLETED -> "COMPLETE";
-            case CANCELLED -> "CANCEL";
-            case PENDING -> "RESUBMIT";
-            case AWAITING_PAYMENT -> "CHECKOUT";
-            case PAID -> "PAYMENT_SUCCESS";
+            case CONFIRMED ->
+                "APPROVE";
+            case REJECTED ->
+                "REJECT";
+            case RETURNED ->
+                "RETURN";
+            case COMPLETED ->
+                "COMPLETE";
+            case CANCELLED ->
+                "CANCEL";
+            case PENDING ->
+                "RESUBMIT";
+            case AWAITING_PAYMENT ->
+                "CHECKOUT";
+            case PAID ->
+                "PAYMENT_SUCCESS";
         };
 
         // Ghi lại lịch sử phê duyệt / chuyển đổi trạng thái
@@ -426,6 +448,7 @@ public class OrderServiceImpl implements OrderService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng có ID: " + id));
 
         if (StringUtils.hasText(currentUsername)) {
+            categoryApprovals.requireRead(order, currentUsername);
             User currentUser = userRepository.findByUsername(currentUsername).orElse(null);
             if (currentUser != null && currentUser.getRole() == Role.USER) {
                 Customer orderCustomer = order.getCustomer();
@@ -441,6 +464,10 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional(readOnly = true)
     public Page<OrderResponse> getAllOrders(OrderStatus status, Pageable pageable) {
+        var po = currentPO();
+        if (po != null) {
+            return orderRepository.findAssigned(po.getId(), status, null, pageable).map(orderMapper::toResponse);
+        }
         if (status != null) {
             return orderRepository.findByStatus(status, pageable).map(orderMapper::toResponse);
         }
@@ -450,6 +477,10 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional(readOnly = true)
     public Page<OrderResponse> getOrdersByCustomerId(Long customerId, OrderStatus status, Pageable pageable) {
+        var po = currentPO();
+        if (po != null) {
+            return orderRepository.findAssigned(po.getId(), status, customerId, pageable).map(orderMapper::toResponse);
+        }
         if (status != null) {
             return orderRepository.findByCustomerIdAndStatus(customerId, status, pageable).map(orderMapper::toResponse);
         }
@@ -480,6 +511,7 @@ public class OrderServiceImpl implements OrderService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng có ID: " + orderId));
 
         if (StringUtils.hasText(currentUsername)) {
+            categoryApprovals.requireRead(order, currentUsername);
             User currentUser = userRepository.findByUsername(currentUsername).orElse(null);
             if (currentUser != null && currentUser.getRole() == Role.USER) {
                 Customer orderCustomer = order.getCustomer();

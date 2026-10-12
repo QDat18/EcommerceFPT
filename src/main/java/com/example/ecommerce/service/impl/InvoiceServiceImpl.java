@@ -30,6 +30,7 @@ public class InvoiceServiceImpl implements InvoiceService {
     private final OrderRepository orderRepository;
     private final UserRepository userRepository;
     private final OrderApprovalHistoryRepository orderApprovalHistoryRepository;
+    private final com.example.ecommerce.service.OrderCategoryApprovalService categoryApprovals;
 
     @Override
     @Transactional(readOnly = true)
@@ -70,6 +71,7 @@ public class InvoiceServiceImpl implements InvoiceService {
     }
 
     private void verifyInvoiceAccess(Order order, String currentUsername) {
+        if(StringUtils.hasText(currentUsername))categoryApprovals.requireRead(order,currentUsername);
         if (StringUtils.hasText(currentUsername)) {
             User user = userRepository.findByUsername(currentUsername).orElse(null);
             if (user != null && user.getRole() == Role.USER) {

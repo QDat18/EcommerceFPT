@@ -17,5 +17,6 @@ public class OrderItemRequest {
     @jakarta.validation.constraints.Max(99)
     @Min(value=1)
     @Positive(message = "So luong phai lon hon 0")
+    @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = com.example.ecommerce.dto.request.StrictIntegerDeserializers.IntegerValue.class)
     private Integer quantity;
 }

@@ -34,6 +34,7 @@ public class ProductImportService {
     private final ProductRepository productRepository;
     private final UserRepository userRepository;
     private final CategoryService categoryService;
+    private final CategoryManagerService categoryManagers;
 
     @Transactional
     public ImportResultDto importProductsFromCsv(MultipartFile file, String username, Long categoryId) {
@@ -47,6 +48,7 @@ public class ProductImportService {
             throw new AccessDeniedException("Tai khoan khong co quyen nhap san pham.");
         }
         Category category = categoryService.requireAssignable(categoryId);
+        if(actor.getRole()==Role.PRODUCT_OWNER&&!categoryManagers.manages(actor.getId(),categoryId))throw new AccessDeniedException("Danh mục không thuộc phạm vi quản lý của bạn.");
         User owner = actor.getRole() == Role.PRODUCT_OWNER ? actor : null;
 
         int total = 0;

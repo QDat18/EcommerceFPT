@@ -13,7 +13,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(controllers={OrderController.class,CustomerController.class,DashboardController.class,PaymentMethodController.class})
+@WebMvcTest(controllers={OrderController.class,CustomerController.class,DashboardController.class,PaymentMethodController.class,OrderCreationApprovalController.class})
 @Import(SecurityConfig.class)
 class ManagementAccessTest {
  @Autowired MockMvc mvc;
@@ -23,10 +23,17 @@ class ManagementAccessTest {
  @MockitoBean OrderService orders;
  @MockitoBean CustomerService customers;
  @MockitoBean DashboardService dashboard;
+ @MockitoBean CategoryManagerService categoryManagers;
  @MockitoBean PaymentMethodService paymentMethods;
+ @MockitoBean OrderCreationApprovalService creationApproval;
+ @Test void onlyManagersCanApproveCreation() throws Exception {
+  mvc.perform(post("/api/orders/1/approve").with(user("buyer").roles("USER"))).andExpect(status().isForbidden());
+  mvc.perform(post("/api/orders/1/approve").with(user("owner").roles("PRODUCT_OWNER"))).andExpect(status().isForbidden());
+  mvc.perform(post("/api/orders/1/approve").with(user("admin").roles("ADMIN"))).andExpect(status().isOk());
+ }
  @Test void cashCollectionRequiresManagerAndMethodInputIsValidated() throws Exception {
   mvc.perform(post("/api/orders/1/cash/confirm").with(user("buyer").roles("USER"))).andExpect(status().isForbidden());
-  mvc.perform(post("/api/orders/1/cash/confirm").with(user("owner").roles("PRODUCT_OWNER"))).andExpect(status().isOk());
+  mvc.perform(post("/api/orders/1/cash/confirm").with(user("owner").roles("PRODUCT_OWNER"))).andExpect(status().isForbidden());
   mvc.perform(post("/api/orders/1/cash/confirm").with(user("admin").roles("ADMIN"))).andExpect(status().isOk());
   mvc.perform(put("/api/orders/1/payment-method").with(user("buyer").roles("USER")).contentType(MediaType.APPLICATION_JSON).content("{\"method\":\"UNKNOWN\"}")).andExpect(status().isBadRequest());
  }
@@ -34,7 +41,7 @@ class ManagementAccessTest {
   mvc.perform(get("/api/admin/dashboard").with(user("owner").roles("PRODUCT_OWNER"))).andExpect(status().isOk());
   mvc.perform(get("/api/customers").with(user("owner").roles("PRODUCT_OWNER"))).andExpect(status().isOk());
   mvc.perform(get("/api/customers/2").with(user("owner").roles("PRODUCT_OWNER"))).andExpect(status().isOk());
-  mvc.perform(patch("/api/orders/1/status").with(user("owner").roles("PRODUCT_OWNER")).contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"CONFIRMED\"}")).andExpect(status().isOk());
+  mvc.perform(patch("/api/orders/1/status").with(user("owner").roles("PRODUCT_OWNER")).contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"CONFIRMED\"}")).andExpect(status().isForbidden());
  }
  @Test void userCannotAccessManagementAndOwnerCannotEditCustomers() throws Exception {
   mvc.perform(get("/api/admin/dashboard").with(user("buyer").roles("USER"))).andExpect(status().isForbidden());

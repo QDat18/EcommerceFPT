@@ -22,14 +22,15 @@ public class DashboardService {
             DashboardDemoProperties demo,@Value("${app.dashboard.part-timeout:1500ms}") Duration timeout) {
         this.data=data; this.executor=executor; this.environment=environment; this.demo=demo; this.timeout=timeout;
     }
-    public Map<String,Object> get(LocalDate date,String mode) {
+    public Map<String,Object> get(LocalDate date,String mode) {return get(date,mode,null);}
+    public Map<String,Object> get(LocalDate date,String mode,Long userId) {
         long started=System.nanoTime();
         boolean isDemo=environment.acceptsProfiles(Profiles.of("demo"));
         if(!"parallel".equals(mode) && !(isDemo && "sequential".equals(mode)))
             throw new BusinessRuleException(HttpStatus.BAD_REQUEST,"VALIDATION_ERROR","mode không hợp lệ");
         LinkedHashMap<String,Supplier<Object>> jobs=new LinkedHashMap<>();
-        jobs.put("revenueToday",()->data.revenueToday(date)); jobs.put("orderCountByStatus",data::orderCountByStatus);
-        jobs.put("top5Products",()->data.top5Products(date)); jobs.put("lowStockProducts",data::lowStockProducts);
+        jobs.put("revenueToday",()->userId==null?data.revenueToday(date):data.revenueTodayForPO(date,userId)); jobs.put("orderCountByStatus",()->userId==null?data.orderCountByStatus():data.orderCountByStatusForPO(userId));
+        jobs.put("top5Products",()->userId==null?data.top5Products(date):data.top5ProductsForPO(date,userId)); jobs.put("lowStockProducts",()->userId==null?data.lowStockProducts():data.lowStockProductsForPO(userId));
         Map<String,Object> result=new LinkedHashMap<>(); result.put("date",date);
         List<String> failed=new ArrayList<>();
         Map<String,CompletableFuture<Object>> futures=new LinkedHashMap<>();

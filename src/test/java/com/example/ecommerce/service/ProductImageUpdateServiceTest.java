@@ -9,6 +9,27 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class ProductImageUpdateServiceTest {
+    @Test void unknownProductDoesNotUpload() {
+        ProductService products = mock(ProductService.class);
+        ProductImageStorage images = mock(ProductImageStorage.class);
+        when(products.getProductById(999L)).thenThrow(new com.example.ecommerce.exception.ResourceNotFoundException("Missing"));
+        assertThatThrownBy(() -> new ProductImageUpdateService(products, images).upload(999L, new MockMultipartFile("file", new byte[]{1}), "admin"))
+                .isInstanceOf(com.example.ecommerce.exception.ResourceNotFoundException.class);
+        verifyNoInteractions(images);
+    }
+
+    @Test void imageOnlyUpdateFailureCleansUpUpload() {
+        ProductService products = mock(ProductService.class);
+        ProductImageStorage images = mock(ProductImageStorage.class);
+        var file = new MockMultipartFile("file", new byte[]{1});
+        var uploaded = new CloudinaryImageClient.UploadedImage("https://res.cloudinary.com/demo/new.png", "new");
+        when(images.store(file)).thenReturn(uploaded);
+        when(products.updateProductImage(10L, uploaded.url(), "admin")).thenThrow(new IllegalStateException("DB failed"));
+        assertThatThrownBy(() -> new ProductImageUpdateService(products, images).upload(10L, file, "admin"))
+                .isInstanceOf(IllegalStateException.class);
+        verify(images).delete(uploaded);
+        verify(products, never()).updateProduct(anyLong(), any(), anyString());
+    }
     @Test void failedUpdateRemovesNewFile() {
         ProductService products = mock(ProductService.class);
         ProductImageStorage images = mock(ProductImageStorage.class);

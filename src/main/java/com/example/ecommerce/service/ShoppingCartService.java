@@ -23,7 +23,6 @@ public class ShoppingCartService {
         if (optionalCart.isPresent()) {
             ShoppingCart cart = optionalCart.get();
             cart.setCartDataJson(cartDataJson);
-            // Reset reminded status if they update the cart
             cart.setIsReminded(false);
             shoppingCartRepository.save(cart);
         } else {

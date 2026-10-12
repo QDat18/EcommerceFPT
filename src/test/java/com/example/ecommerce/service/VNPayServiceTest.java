@@ -41,7 +41,7 @@ class VNPayServiceTest {
         config.vnp_PayUrl = "https://example.test/pay";
         config.vnp_ReturnUrl = "http://localhost:8080/api/payment/vnpay-return";
         service = new VNPayService(config, orders, mapper, attempts,
-                new OrderStateTransitionService(mock(com.example.ecommerce.repository.OrderStatusHistoryRepository.class)),
+                new OrderStateTransitionService(mock(com.example.ecommerce.repository.OrderStatusHistoryRepository.class), mock(OrderCancellationStateService.class)),
                 payments,
                 mock(org.springframework.context.ApplicationEventPublisher.class));
         User user = User.builder().id(1L).username("alice").role(Role.USER).build();

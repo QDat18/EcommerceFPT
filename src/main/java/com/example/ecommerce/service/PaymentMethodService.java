@@ -41,8 +41,8 @@ public class PaymentMethodService {
     @Transactional
     public OrderResponse confirmCash(Long id, String username) {
         User actor=users.findByUsername(username).orElseThrow(()->new AccessDeniedException("Vui lòng đăng nhập."));
-        if (actor.getRole()!=Role.ADMIN && actor.getRole()!=Role.PRODUCT_OWNER)
-            throw new AccessDeniedException("Chỉ ADMIN/PO được xác nhận đã thu tiền.");
+        if (actor.getRole()!=Role.ADMIN)
+            throw new AccessDeniedException("Chỉ ADMIN được xác nhận đã thu tiền của toàn đơn.");
         Order order=order(id);
         if (!"CASH".equals(order.getPaymentMethod()))
             throw new BusinessRuleException(HttpStatus.CONFLICT,"NOT_CASH_PAYMENT","Đơn không chọn thanh toán tiền mặt.");

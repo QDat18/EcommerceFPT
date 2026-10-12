@@ -1,23 +1,501 @@
+
 <?xml version="1.0" encoding="UTF-8"?>
-<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports http://jasperreports.sourceforge.net/xsd/jasperreport.xsd" name="RPT_REVENUE_DAILY" pageWidth="595" pageHeight="842" columnWidth="555" leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20">
-<style name="Normal" isDefault="true" fontName="DejaVu Sans" fontSize="10"/>
-<parameter name="fromDate" class="java.sql.Date"/>
-<parameter name="toDate" class="java.sql.Date"/>
-<parameter name="customerId" class="java.lang.Long"/>
-<parameter name="minAmount" class="java.math.BigDecimal"/>
-<parameter name="exportedAt" class="java.lang.String"/>
-<queryString><![CDATA[SELECT d.day::date AS day, COUNT(o.id) AS order_count, COALESCE(SUM(o.total_amount),0) AS revenue
-FROM generate_series(CAST($P{fromDate} AS date),CAST($P{toDate} AS date),interval '1 day') d(day)
-LEFT JOIN orders o ON ((o.paid_at AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Ho_Chi_Minh')::date=d.day::date
- AND o.paid_at >= ((CAST($P{fromDate} AS date)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') AT TIME ZONE 'UTC')
- AND o.paid_at < (((CAST($P{toDate} AS date)+1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') AT TIME ZONE 'UTC')
- AND o.status IN ('PAID','CONFIRMED','COMPLETED')
- AND (CAST($P{customerId} AS bigint) IS NULL OR o.customer_id=CAST($P{customerId} AS bigint))
- AND (CAST($P{minAmount} AS numeric) IS NULL OR o.total_amount>=CAST($P{minAmount} AS numeric))
-GROUP BY d.day ORDER BY d.day]]></queryString>
-<field name="day" class="java.sql.Date"/>
-<field name="order_count" class="java.lang.Long"/>
-<field name="revenue" class="java.math.BigDecimal"/>
-<variable name="TotalOrders" class="java.lang.Long" calculation="Sum"><variableExpression><![CDATA[$F{order_count}]]></variableExpression></variable>
-<variable name="TotalRevenue" class="java.math.BigDecimal" calculation="Sum"><variableExpression><![CDATA[$F{revenue}]]></variableExpression></variable>
-<title><band height="100"><staticText><reportElement x="70" y="0" width="485" height="30"/><textElement verticalAlignment="Middle"/><text><![CDATA[BÁO CÁO DOANH THU THEO NGÀY]]></text></staticText><textField><reportElement x="70" y="35" width="485" height="20"/><textElement verticalAlignment="Middle"/><textFieldExpression><![CDATA["Từ ngày " + new java.text.SimpleDateFormat("dd/MM/yyyy").format($P{fromDate}) + " đến ngày " + new java.text.SimpleDateFormat("dd/MM/yyyy").format($P{toDate})]]></textFieldExpression></textField><textField><reportElement x="0" y="65" width="260" height="20"/><textElement verticalAlignment="Middle"/><textFieldExpression><![CDATA["Khách hàng: " + ($P{customerId} == null ? "Tất cả" : $P{customerId}.toString())]]></textFieldExpression></textField><textField><reportElement x="270" y="65" width="285" height="20"/><textElement verticalAlignment="Middle"/><textFieldExpression><![CDATA["Xuất lúc: " + $P{exportedAt} + " (UTC+7)"]]></textFieldExpression></textField></band></title><columnHeader><band height="28"><staticText><reportElement x="0" y="0" width="40" height="28"/><textElement verticalAlignment="Middle"/><text><![CDATA[STT]]></text></staticText><staticText><reportElement x="40" y="0" width="160" height="28"/><textElement verticalAlignment="Middle"/><text><![CDATA[Ngày]]></text></staticText><staticText><reportElement x="200" y="0" width="150" height="28"/><textElement verticalAlignment="Middle"/><text><![CDATA[Số đơn hàng]]></text></staticText><staticText><reportElement x="350" y="0" width="205" height="28"/><textElement verticalAlignment="Middle"/><text><![CDATA[Doanh thu (₫)]]></text></staticText></band></columnHeader><detail><band height="24"><textField><reportElement x="0" y="0" width="40" height="24"/><textElement verticalAlignment="Middle"/><textFieldExpression><![CDATA[$V{REPORT_COUNT}]]></textFieldExpression></textField><textField pattern="dd/MM/yyyy"><reportElement x="40" y="0" width="160" height="24"/><textElement verticalAlignment="Middle"/><textFieldExpression><![CDATA[$F{day}]]></textFieldExpression></textField><textField pattern="#,##0"><reportElement x="200" y="0" width="150" height="24"/><textElement verticalAlignment="Middle"/><textFieldExpression><![CDATA[$F{order_count}]]></textFieldExpression></textField><textField pattern="#,##0"><reportElement x="350" y="0" width="205" height="24"/><textElement verticalAlignment="Middle"/><textFieldExpression><![CDATA[$F{revenue}]]></textFieldExpression></textField></band></detail><pageFooter><band height="22"><textField><reportElement x="410" y="0" width="90" height="22"/><textElement verticalAlignment="Middle"/><textFieldExpression><![CDATA["Trang " + $V{PAGE_NUMBER} + "/"]]></textFieldExpression></textField><textField evaluationTime="Report"><reportElement x="500" y="0" width="55" height="22"/><textElement verticalAlignment="Middle"/><textFieldExpression><![CDATA[$V{PAGE_NUMBER}]]></textFieldExpression></textField></band></pageFooter><summary><band height="30"><staticText><reportElement x="40" y="0" width="160" height="30"/><textElement verticalAlignment="Middle"/><text><![CDATA[Tổng cộng]]></text></staticText><textField pattern="#,##0"><reportElement x="200" y="0" width="150" height="30"/><textElement verticalAlignment="Middle"/><textFieldExpression><![CDATA[$V{TotalOrders}]]></textFieldExpression></textField><textField pattern="#,##0"><reportElement x="350" y="0" width="205" height="30"/><textElement verticalAlignment="Middle"/><textFieldExpression><![CDATA[$V{TotalRevenue}]]></textFieldExpression></textField></band></summary></jasperReport>
+<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports http://jasperreports.sourceforge.net/xsd/jasperreport.xsd"
+    name="RPT_REVENUE_DAILY"
+    pageWidth="595" pageHeight="842"
+    columnWidth="555"
+    leftMargin="20" rightMargin="20"
+    topMargin="20" bottomMargin="20">
+
+    <!-- =============== STYLES =============== -->
+
+    <style name="Base" isDefault="true"
+        fontName="DejaVu Sans"
+        fontSize="9"
+        forecolor="#253349" />
+
+    <style name="Hero" style="Base"
+        fontSize="18" isBold="true"
+        forecolor="#FFFFFF" />
+
+    <style name="HeroSub" style="Base"
+        fontSize="9"
+        forecolor="#D9E8F7" />
+
+    <style name="MetaLabel" style="Base"
+        fontSize="8" isBold="true"
+        forecolor="#60748B" />
+
+    <style name="MetaValue" style="Base"
+        fontSize="9" isBold="true"
+        forecolor="#18324B" />
+
+    <style name="Head" style="Base"
+        fontSize="9" isBold="true"
+        forecolor="#FFFFFF" />
+
+    <style name="Cell" style="Base"
+        fontSize="9"
+        forecolor="#334155" />
+
+    <style name="Total" style="Base"
+        fontSize="10" isBold="true"
+        forecolor="#FFFFFF" />
+
+    <style name="Foot" style="Base"
+        fontSize="8"
+        forecolor="#687C91" />
+
+    <!-- Màu nền xen kẽ giữa các dòng -->
+    <style name="StripeStyle" mode="Transparent">
+        <conditionalStyle>
+            <conditionExpression><![CDATA[
+                $V{REPORT_COUNT} % 2 == 0
+            ]]></conditionExpression>
+            <style mode="Opaque" backcolor="#F1F7FA"/>
+        </conditionalStyle>
+    </style>
+
+    <!-- =============== PARAMETERS =============== -->
+
+    <parameter name="fromDate" class="java.sql.Date" />
+    <parameter name="toDate" class="java.sql.Date" />
+    <parameter name="customerId" class="java.lang.Long" />
+    <parameter name="minAmount" class="java.math.BigDecimal" />
+    <parameter name="exportedAt" class="java.lang.String" />
+
+    <!-- =============== SQL QUERY =============== -->
+
+    <queryString><![CDATA[
+SELECT
+    d.day::date AS day,
+    COUNT(o.id) AS order_count,
+    COALESCE(SUM(o.total_amount), 0) AS revenue
+FROM generate_series(
+    CAST($P{fromDate} AS date),
+    CAST($P{toDate} AS date),
+    interval '1 day'
+) d(day)
+LEFT JOIN orders o
+    ON ((o.paid_at AT TIME ZONE 'UTC')
+        AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = d.day::date
+    AND o.paid_at >= (
+        (CAST($P{fromDate} AS date)::timestamp
+        AT TIME ZONE 'Asia/Ho_Chi_Minh')
+        AT TIME ZONE 'UTC'
+    )
+    AND o.paid_at < (
+        ((CAST($P{toDate} AS date) + 1)::timestamp
+        AT TIME ZONE 'Asia/Ho_Chi_Minh')
+        AT TIME ZONE 'UTC'
+    )
+    AND o.status IN ('PAID', 'CONFIRMED', 'COMPLETED')
+    AND (
+        CAST($P{customerId} AS bigint) IS NULL
+        OR o.customer_id = CAST($P{customerId} AS bigint)
+    )
+    AND (
+        CAST($P{minAmount} AS numeric) IS NULL
+        OR o.total_amount >= CAST($P{minAmount} AS numeric)
+    )
+GROUP BY d.day
+ORDER BY d.day
+    ]]></queryString>
+
+    <!-- =============== FIELDS =============== -->
+
+    <field name="day" class="java.sql.Date" />
+    <field name="order_count" class="java.lang.Long" />
+    <field name="revenue" class="java.math.BigDecimal" />
+
+    <!-- =============== VARIABLES =============== -->
+
+    <variable name="TotalOrders"
+        class="java.lang.Long"
+        calculation="Sum">
+        <variableExpression><![CDATA[
+            $F{order_count}
+        ]]></variableExpression>
+    </variable>
+
+    <variable name="TotalRevenue"
+        class="java.math.BigDecimal"
+        calculation="Sum">
+        <variableExpression><![CDATA[
+            $F{revenue}
+        ]]></variableExpression>
+    </variable>
+
+    <!-- =============== REPORT TITLE =============== -->
+
+    <title>
+        <band height="155">
+
+            <!-- Nền tiêu đề -->
+            <rectangle radius="8">
+                <reportElement x="0" y="0"
+                    width="555" height="72"
+                    mode="Opaque"
+                    backcolor="#17324F" />
+                <graphicElement />
+            </rectangle>
+
+            <!-- Thanh nhấn màu xanh -->
+            <rectangle>
+                <reportElement x="0" y="0"
+                    width="7" height="72"
+                    mode="Opaque"
+                    backcolor="#19B8A6" />
+                <graphicElement />
+            </rectangle>
+
+            <!-- Tiêu đề chính -->
+            <staticText>
+                <reportElement x="20" y="11"
+                    width="520" height="32"
+                    style="Hero" />
+                <textElement verticalAlignment="Middle" />
+                <text><![CDATA[
+BÁO CÁO DOANH THU THEO NGÀY
+                ]]></text>
+            </staticText>
+
+            <!-- Phụ đề -->
+            <staticText>
+                <reportElement x="20" y="46"
+                    width="520" height="18"
+                    style="HeroSub" />
+                <textElement verticalAlignment="Middle" />
+                <text><![CDATA[
+DAILY REVENUE REPORT  |  TỔNG HỢP THANH TOÁN
+                ]]></text>
+            </staticText>
+
+            <!-- Nền thông tin báo cáo -->
+            <rectangle radius="5">
+                <reportElement x="0" y="82"
+                    width="555" height="62"
+                    mode="Opaque"
+                    backcolor="#F2F6FB" />
+                <graphicElement />
+            </rectangle>
+
+            <!-- Kỳ báo cáo -->
+            <staticText>
+                <reportElement x="12" y="87"
+                    width="263" height="17"
+                    style="MetaLabel" />
+                <textElement verticalAlignment="Middle" />
+                <text><![CDATA[KỲ BÁO CÁO]]></text>
+            </staticText>
+
+            <textField>
+                <reportElement x="12" y="103"
+                    width="263" height="29"
+                    style="MetaValue" />
+                <textElement verticalAlignment="Middle" />
+                <textFieldExpression><![CDATA[
+                    "Từ "
+                    + new java.text.SimpleDateFormat("dd/MM/yyyy")
+                        .format($P{fromDate})
+                    + " đến "
+                    + new java.text.SimpleDateFormat("dd/MM/yyyy")
+                        .format($P{toDate})
+                ]]></textFieldExpression>
+            </textField>
+
+            <!-- Khách hàng -->
+            <staticText>
+                <reportElement x="292" y="87"
+                    width="251" height="17"
+                    style="MetaLabel" />
+                <textElement verticalAlignment="Middle" />
+                <text><![CDATA[KHÁCH HÀNG]]></text>
+            </staticText>
+
+            <textField>
+                <reportElement x="292" y="103"
+                    width="251" height="29"
+                    style="MetaValue" />
+                <textElement verticalAlignment="Middle" />
+                <textFieldExpression><![CDATA[
+                    $P{customerId} == null
+                    ? "Tất cả khách hàng"
+                    : "Mã KH: " + $P{customerId}
+                ]]></textFieldExpression>
+            </textField>
+
+        </band>
+    </title>
+
+    <!-- =============== TABLE HEADER =============== -->
+
+    <columnHeader>
+        <band height="37">
+
+            <rectangle radius="4">
+                <reportElement x="0" y="2"
+                    width="555" height="32"
+                    mode="Opaque"
+                    backcolor="#28506D" />
+                <graphicElement />
+            </rectangle>
+
+            <!-- STT -->
+            <staticText>
+                <reportElement x="0" y="3"
+                    width="46" height="30"
+                    style="Head" />
+                <textElement textAlignment="Center"
+                    verticalAlignment="Middle" />
+                <text><![CDATA[STT]]></text>
+            </staticText>
+
+            <!-- Ngày -->
+            <staticText>
+                <reportElement x="46" y="3"
+                    width="155" height="30"
+                    style="Head" />
+                <textElement textAlignment="Left"
+                    verticalAlignment="Middle">
+                    <paragraph leftIndent="10" />
+                </textElement>
+                <text><![CDATA[NGÀY]]></text>
+            </staticText>
+
+            <!-- Số đơn hàng -->
+            <staticText>
+                <reportElement x="201" y="3"
+                    width="150" height="30"
+                    style="Head" />
+                <textElement textAlignment="Right"
+                    verticalAlignment="Middle">
+                    <paragraph rightIndent="10" />
+                </textElement>
+                <text><![CDATA[SỐ ĐƠN HÀNG]]></text>
+            </staticText>
+
+            <!-- Doanh thu -->
+            <staticText>
+                <reportElement x="351" y="3"
+                    width="204" height="30"
+                    style="Head" />
+                <textElement textAlignment="Right"
+                    verticalAlignment="Middle">
+                    <paragraph rightIndent="10" />
+                </textElement>
+                <text><![CDATA[DOANH THU (VND)]]></text>
+            </staticText>
+
+        </band>
+    </columnHeader>
+
+    <!-- =============== TABLE DETAIL =============== -->
+
+    <detail>
+        <band height="30">
+
+            <!-- Nền xen kẽ -->
+            <rectangle>
+                <reportElement x="0" y="0"
+                    width="555" height="29"
+                    style="StripeStyle" />
+                <graphicElement />
+            </rectangle>
+
+            <!-- STT -->
+            <textField>
+                <reportElement x="0" y="1"
+                    width="46" height="27"
+                    style="Cell" />
+                <textElement textAlignment="Center"
+                    verticalAlignment="Middle" />
+                <textFieldExpression><![CDATA[
+                    $V{REPORT_COUNT}
+                ]]></textFieldExpression>
+            </textField>
+
+            <!-- Ngày -->
+            <textField pattern="dd/MM/yyyy">
+                <reportElement x="46" y="1"
+                    width="155" height="27"
+                    style="Cell" />
+                <textElement textAlignment="Left"
+                    verticalAlignment="Middle">
+                    <paragraph leftIndent="10" />
+                </textElement>
+                <textFieldExpression><![CDATA[
+                    $F{day}
+                ]]></textFieldExpression>
+            </textField>
+
+            <!-- Số đơn hàng -->
+            <textField pattern="#,##0">
+                <reportElement x="201" y="1"
+                    width="150" height="27"
+                    style="Cell" />
+                <textElement textAlignment="Right"
+                    verticalAlignment="Middle">
+                    <paragraph rightIndent="10" />
+                </textElement>
+                <textFieldExpression><![CDATA[
+                    $F{order_count}
+                ]]></textFieldExpression>
+            </textField>
+
+            <!-- Doanh thu -->
+            <textField pattern="#,##0">
+                <reportElement x="351" y="1"
+                    width="204" height="27"
+                    style="Cell" />
+                <textElement textAlignment="Right"
+                    verticalAlignment="Middle">
+                    <paragraph rightIndent="10" />
+                </textElement>
+                <textFieldExpression><![CDATA[
+                    $F{revenue}
+                ]]></textFieldExpression>
+            </textField>
+
+            <!-- Đường phân cách -->
+            <line>
+                <reportElement x="0" y="29"
+                    width="555" height="1" />
+                <graphicElement>
+                    <pen lineWidth="0.5"
+                        lineColor="#E3EBF2" />
+                </graphicElement>
+            </line>
+
+        </band>
+    </detail>
+
+    <!-- =============== PAGE FOOTER =============== -->
+
+    <pageFooter>
+        <band height="34">
+
+            <!-- Đường kẻ -->
+            <line>
+                <reportElement x="0" y="1"
+                    width="555" height="1" />
+                <graphicElement>
+                    <pen lineWidth="0.5"
+                        lineColor="#DCE5EF" />
+                </graphicElement>
+            </line>
+
+            <!-- Thời gian xuất -->
+            <textField>
+                <reportElement x="0" y="5"
+                    width="340" height="23"
+                    style="Foot" />
+                <textElement verticalAlignment="Middle" />
+                <textFieldExpression><![CDATA[
+                    "Thời điểm xuất: "
+                    + ($P{exportedAt} == null
+                        ? "—"
+                        : $P{exportedAt})
+                    + " (UTC+7)"
+                ]]></textFieldExpression>
+            </textField>
+
+            <!-- Trang hiện tại -->
+            <textField>
+                <reportElement x="420" y="5"
+                    width="90" height="23"
+                    style="Foot" />
+                <textElement textAlignment="Right"
+                    verticalAlignment="Middle" />
+                <textFieldExpression><![CDATA[
+                    "Trang " + $V{PAGE_NUMBER} + " /"
+                ]]></textFieldExpression>
+            </textField>
+
+            <!-- Tổng số trang -->
+            <textField evaluationTime="Report">
+                <reportElement x="510" y="5"
+                    width="45" height="23"
+                    style="Foot" />
+                <textElement textAlignment="Left"
+                    verticalAlignment="Middle">
+                    <paragraph leftIndent="2" />
+                </textElement>
+                <textFieldExpression><![CDATA[
+                    $V{PAGE_NUMBER}
+                ]]></textFieldExpression>
+            </textField>
+
+        </band>
+    </pageFooter>
+
+    <!-- =============== SUMMARY =============== -->
+
+    <summary>
+        <band height="75">
+
+            <!-- Nền tổng cộng -->
+            <rectangle radius="5">
+                <reportElement x="0" y="7"
+                    width="555" height="39"
+                    mode="Opaque"
+                    backcolor="#176D78" />
+                <graphicElement />
+            </rectangle>
+
+            <!-- Tổng cộng -->
+            <staticText>
+                <reportElement x="46" y="8"
+                    width="155" height="37"
+                    style="Total" />
+                <textElement verticalAlignment="Middle">
+                    <paragraph leftIndent="9" />
+                </textElement>
+                <text><![CDATA[TỔNG CỘNG]]></text>
+            </staticText>
+
+            <!-- Tổng số đơn -->
+            <textField pattern="#,##0">
+                <reportElement x="201" y="8"
+                    width="150" height="37"
+                    style="Total" />
+                <textElement textAlignment="Right"
+                    verticalAlignment="Middle">
+                    <paragraph rightIndent="10" />
+                </textElement>
+                <textFieldExpression><![CDATA[
+                    $V{TotalOrders}
+                ]]></textFieldExpression>
+            </textField>
+
+            <!-- Tổng doanh thu -->
+            <textField pattern="#,##0">
+                <reportElement x="351" y="8"
+                    width="204" height="37"
+                    style="Total" />
+                <textElement textAlignment="Right"
+                    verticalAlignment="Middle">
+                    <paragraph rightIndent="10" />
+                </textElement>
+                <textFieldExpression><![CDATA[
+                    $V{TotalRevenue}
+                ]]></textFieldExpression>
+            </textField>
+
+            <!-- Ghi chú -->
+            <staticText>
+                <reportElement x="0" y="52"
+                    width="555" height="20"
+                    style="Foot" />
+                <textElement verticalAlignment="Middle" />
+                <text><![CDATA[
+* Doanh thu được tổng hợp từ các đơn hàng có trạng thái thanh toán hợp lệ.
+                ]]></text>
+            </staticText>
+
+        </band>
+    </summary>
+
+</jasperReport>

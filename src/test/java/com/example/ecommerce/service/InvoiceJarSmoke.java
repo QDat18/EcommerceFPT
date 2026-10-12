@@ -30,7 +30,7 @@ public final class InvoiceJarSmoke {
         OrderRepository orders = proxy(OrderRepository.class, "findById", Optional.of(order));
         OrderApprovalHistoryRepository history = proxy(OrderApprovalHistoryRepository.class, "findByOrderIdOrderByCreatedAtDesc", List.of());
         InvoiceServiceImpl service = new InvoiceServiceImpl(new com.example.ecommerce.service.render.InvoicePdfRenderer(
-                new com.example.ecommerce.service.render.InvoiceHtmlRenderer()), orders, proxy(UserRepository.class, "unused", null), history);
+                new com.example.ecommerce.service.render.InvoiceHtmlRenderer()), orders, proxy(UserRepository.class, "unused", null), history, null);
         return service.generateInvoicePdf(100L, null, null);
     }
 

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+ <changeSet id="v24-order-cancellation-states" author="codex">
+  <sql>
+   ALTER TABLE orders DROP CONSTRAINT ck_order_approval_status;
+   ALTER TABLE orders ADD CONSTRAINT ck_order_approval_status CHECK (approval_status IN ('PENDING','APPROVED','CANCELLED','REJECTED'));
+   UPDATE orders SET approval_status=status WHERE status IN ('CANCELLED','REJECTED');
+   WITH closed AS (
+    SELECT o.id,CASE WHEN EXISTS(SELECT 1 FROM order_status_history h WHERE h.order_id=o.id AND h.new_status='CANCELLED' AND h.reason IN ('PAYMENT_TIMEOUT','ORDER_EXPIRED')) THEN 'EXPIRED' ELSE 'CANCELLED' END terminal
+    FROM orders o WHERE o.status IN ('CANCELLED','REJECTED')
+   ) UPDATE payment p SET status=c.terminal,version=p.version+1 FROM closed c WHERE p.order_id=c.id AND p.status='PENDING';
+   WITH closed AS (
+    SELECT o.id,CASE WHEN EXISTS(SELECT 1 FROM order_status_history h WHERE h.order_id=o.id AND h.new_status='CANCELLED' AND h.reason IN ('PAYMENT_TIMEOUT','ORDER_EXPIRED')) THEN 'EXPIRED' ELSE 'CANCELLED' END terminal
+    FROM orders o WHERE o.status IN ('CANCELLED','REJECTED')
+   ) UPDATE vnpay_payment_attempt p SET status=c.terminal FROM closed c WHERE p.order_id=c.id AND p.status='PENDING';
+  </sql>
+ </changeSet>
+</databaseChangeLog>

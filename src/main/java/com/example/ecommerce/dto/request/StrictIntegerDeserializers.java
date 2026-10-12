@@ -6,7 +6,7 @@ import com.fasterxml.jackson.databind.DeserializationContext;
 import com.fasterxml.jackson.databind.JsonDeserializer;
 import java.io.IOException;
 
-/** Prevent truncation of fractional category IDs and display orders. */
+/** Reject fractional/coerced integers in IDs, display orders and quantities. */
 public final class StrictIntegerDeserializers {
     private StrictIntegerDeserializers() {}
 
@@ -24,7 +24,11 @@ public final class StrictIntegerDeserializers {
             if (parser.currentToken() != JsonToken.VALUE_NUMBER_INT) {
                 return context.reportInputMismatch(Integer.class, "Giá trị phải là số nguyên JSON");
             }
-            return parser.getIntValue();
+            java.math.BigInteger value = parser.getBigIntegerValue();
+            if(value.bitLength()>31) {
+                return context.reportInputMismatch(Integer.class,"Số nguyên vượt phạm vi cho phép");
+            }
+            return value.intValue();
         }
     }
 }

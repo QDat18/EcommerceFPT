@@ -54,6 +54,12 @@ public class CloudinaryImageClient {
             return new UploadedImage(url, publicId);
         } catch (IOException | RuntimeException failure) {
             // Do not expose provider messages, credentials or the signed request in API/logs.
+            String providerMessage = failure.getMessage();
+            if (providerMessage != null && providerMessage.contains("missing permissions")) {
+                org.slf4j.LoggerFactory.getLogger(getClass()).warn("Cloudinary product image upload denied: API credentials lack required permissions");
+                throw new BusinessRuleException(HttpStatus.BAD_GATEWAY, "IMAGE_STORAGE_ERROR",
+                        "Cloudinary từ chối upload: API key chưa có quyền tạo ảnh (create). Vui lòng kiểm tra quyền API key.");
+            }
             throw uploadFailure();
         }
     }

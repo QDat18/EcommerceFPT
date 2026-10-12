@@ -19,6 +19,9 @@ import java.util.Optional;
 @Repository
 public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecificationExecutor<Order> {
 
+    @Query(value="select distinct o from Order o where (:status is null or o.status=:status) and (:customerId is null or o.customer.id=:customerId) and o.id in (select g.orderId from OrderCategoryApprovalScope g where g.assignedUserId=:userId)")
+    Page<Order> findAssigned(@Param("userId") Long userId,@Param("status") OrderStatus status,@Param("customerId") Long customerId,Pageable pageable);
+
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("select o from Order o where o.id = :id")
     Optional<Order> findForPayment(@Param("id") Long id);

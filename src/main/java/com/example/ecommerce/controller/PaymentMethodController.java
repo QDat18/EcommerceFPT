@@ -16,7 +16,7 @@ public class PaymentMethodController {
     public OrderResponse select(@PathVariable Long id,@Valid @RequestBody MethodRequest body,Principal principal) {
         return service.select(id,principal.getName(),body.method());
     }
-    @PostMapping("/{id}/cash/confirm") @PreAuthorize("hasAnyRole('ADMIN','PRODUCT_OWNER')")
+    @PostMapping("/{id}/cash/confirm") @PreAuthorize("hasRole('ADMIN')")
     public OrderResponse confirm(@PathVariable Long id,Principal principal) {
         return service.confirmCash(id,principal.getName());
     }

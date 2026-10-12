@@ -8,6 +8,7 @@ import org.springframework.data.repository.query.Param;
 import java.util.Optional;
 
 public interface VNPayPaymentAttemptRepository extends JpaRepository<VNPayPaymentAttempt, Long> {
+    java.util.List<VNPayPaymentAttempt> findByOrderIdAndStatus(Long orderId,String status);
     @Query("select p.order.id from VNPayPaymentAttempt p where p.txnRef = :txnRef")
     Optional<Long> findOrderIdByTxnRef(@Param("txnRef") String txnRef);
 

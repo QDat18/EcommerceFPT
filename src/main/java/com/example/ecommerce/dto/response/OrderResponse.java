@@ -15,6 +15,9 @@ public class OrderResponse {
     private BigDecimal totalAmount;
     private OrderStatus status;
     private LocalDateTime paidAt;
+    private String approvalStatus;
+    private String approvedBy;
+    private java.time.Instant approvedAt;
     private String paymentReference;
     private String paymentMethod;
     private LocalDateTime createdAt;

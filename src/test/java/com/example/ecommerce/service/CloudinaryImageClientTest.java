@@ -13,6 +13,18 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class CloudinaryImageClientTest {
+    @Test void missingProviderPermissionsHaveActionableSanitizedMessage() throws Exception {
+        Cloudinary sdk = mock(Cloudinary.class);
+        Uploader uploader = mock(Uploader.class);
+        when(sdk.uploader()).thenReturn(uploader);
+        when(uploader.upload(any(), anyMap())).thenThrow(new RuntimeException("secret Request forbidden due to missing permissions (actions=[create])"));
+        assertThatThrownBy(() -> new CloudinaryImageClient(sdk, "ecommerce/products").upload(new byte[]{1}, ".png"))
+                .isInstanceOfSatisfying(BusinessRuleException.class, ex -> {
+                    assertThat(ex.getStatus().value()).isEqualTo(502);
+                    assertThat(ex.getCode()).isEqualTo("IMAGE_STORAGE_ERROR");
+                    assertThat(ex.getMessage()).contains("create").doesNotContain("secret");
+                });
+    }
     @Test void missingConfigurationFailsOnlyWhenUploading() {
         var client = new CloudinaryImageClient("", "", "", "ecommerce/products");
         assertThatThrownBy(() -> client.upload(new byte[]{1}, ".png"))

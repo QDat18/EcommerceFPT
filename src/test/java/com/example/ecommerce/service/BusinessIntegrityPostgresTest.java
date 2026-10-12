@@ -41,7 +41,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({VoucherService.class, EmailOutboxStore.class, VNPayService.class, VNPayConfig.class,
         ReportRepository.class, ReportService.class, com.example.ecommerce.service.impl.OrderServiceImpl.class,
-        OrderNotificationService.class, com.example.ecommerce.service.render.OrderNotificationContent.class, OrderItemService.class, OrderStateTransitionService.class,
+        OrderNotificationService.class, com.example.ecommerce.service.render.OrderNotificationContent.class, OrderItemService.class, OrderStateTransitionService.class, OrderCancellationStateService.class,
         CheckoutService.class, PaymentService.class, PaymentSignatureService.class, PaidEmailOutboxService.class,
         ReportDefinitionRepository.class, ReportParamValidator.class, JasperReportService.class, DashboardRepository.class})
 @ImportAutoConfiguration({JdbcTemplateAutoConfiguration.class, org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration.class, org.springframework.boot.autoconfigure.thymeleaf.ThymeleafAutoConfiguration.class})
