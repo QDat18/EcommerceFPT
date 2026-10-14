@@ -233,8 +233,9 @@ public class ProductServiceImpl implements ProductService {
         }
     }
     @Override @Transactional(readOnly=true)
-    public Page<ProductResponse> managedProducts(String keyword,String status,Pageable pageable){
-        var userId=categoryManagers.currentPO();var ids=userId==null?List.<Long>of():categoryManagers.categoryIds(userId);
+    public Page<ProductResponse> managedProducts(String keyword,String status,Long categoryId,Pageable pageable){
+        var userId=categoryManagers.currentPO();List<Long> ids=userId==null?null:categoryManagers.categoryIds(userId);
+        if(categoryId!=null){if(userId!=null&&!ids.contains(categoryId))throw new AccessDeniedException("Danh mục ngoài phạm vi được giao.");ids=List.of(categoryId);}
         if(userId!=null&&ids.isEmpty())return Page.empty(pageable);
         return searchProducts(keyword,status,ids,null,null,null,pageable);
     }

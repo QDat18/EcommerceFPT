@@ -58,6 +58,13 @@ public class AdminEmailController {
         return ResponseEntity.ok(emails);
     }
 
+    @Operation(summary = "Thống kê số lượng email theo trạng thái", description = "Trả về số lượng email nhóm theo status (FAILED, PENDING, SENT, CANCELLED)")
+    @GetMapping("/stats")
+    public ResponseEntity<Map<String, Long>> getEmailStats() {
+        return ResponseEntity.ok(emailOutboxStore.countEmailStats());
+    }
+
+
     @Operation(summary = "Đưa email FAILED vào hàng đợi gửi lại (resend/retry)", description = """
             Chỉ ADMIN được truy cập. Hai route resend và retry là alias của cùng nghiệp vụ;
             chỉ cho gửi lại email có status FAILED. Không cần body.

@@ -42,7 +42,7 @@ public class ProductController {
 
     @GetMapping("/managed") @PreAuthorize("hasAnyRole('ADMIN','PRODUCT_OWNER')")
     @Operation(summary="Sản phẩm trong phạm vi quản lý",description="ADMIN xem toàn bộ; PO chỉ xem sản phẩm thuộc category hiện được giao. Chưa phân công trả trang rỗng.")
-    public Page<ProductResponse> managed(@RequestParam(required=false) String keyword,@RequestParam(required=false) String status,@ParameterObject Pageable pageable){return productService.managedProducts(keyword,status,pageable);}
+    public Page<ProductResponse> managed(@RequestParam(required=false) String keyword,@RequestParam(required=false) String status,@RequestParam(required=false) Long categoryId,@ParameterObject Pageable pageable){return productService.managedProducts(keyword,status,categoryId,pageable);}
 
     @Operation(summary = "Nhập sản phẩm từ file CSV", description = """
             Dành cho ADMIN hoặc PRODUCT_OWNER. Gửi multipart/form-data với field file là CSV UTF-8,

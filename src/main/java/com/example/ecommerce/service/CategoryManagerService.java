@@ -19,6 +19,100 @@ public class CategoryManagerService {
 
     public record Assignment(Long categoryId,String categoryName,Long userId,String username) {}
     public record Account(Long userId,String username,String role,String status) {}
+    public record ManagedCategory(Long id,String name,String slug,String status,Integer displayOrder,Long productCount,Long pendingGroupCount) {}
+    public record UserDetailDto(
+        Long id,
+        String username,
+        String role,
+        String status,
+        Long customerId,
+        String customerName,
+        String customerEmail,
+        String customerPhone,
+        List<String> managedCategories,
+        java.time.LocalDateTime createdAt
+    ) {}
+
+    @Transactional(readOnly=true)
+    public List<UserDetailDto> listUsers() {
+        var assignments = list();
+        Map<Long, List<String>> userCategories = new HashMap<>();
+        for (var a : assignments) {
+            if (a.userId() != null) {
+                userCategories.computeIfAbsent(a.userId(), k -> new ArrayList<>()).add(a.categoryName());
+            }
+        }
+        String sql = """
+            SELECT u.id, u.username, u.role, u.status, u.created_at,
+                   c.id AS customer_id, c.name AS customer_name, c.email AS customer_email, c.phone AS customer_phone
+            FROM users u
+            LEFT JOIN customer c ON c.user_id = u.id
+            ORDER BY u.id ASC
+            """;
+        return jdbc.query(sql, (rs, rowNum) -> {
+            Long userId = rs.getLong("id");
+            List<String> cats = userCategories.getOrDefault(userId, List.of());
+            java.sql.Timestamp ts = rs.getTimestamp("created_at");
+            return new UserDetailDto(
+                userId,
+                rs.getString("username"),
+                rs.getString("role"),
+                rs.getString("status"),
+                rs.getObject("customer_id", Long.class),
+                rs.getString("customer_name"),
+                rs.getString("customer_email"),
+                rs.getString("customer_phone"),
+                cats,
+                ts != null ? ts.toLocalDateTime() : null
+            );
+        });
+    }
+
+    @Transactional
+    public UserDetailDto updateRole(Long userId, Role newRole, String actor) {
+        var admin = users.findByUsername(actor).orElseThrow(() -> new AccessDeniedException("Vui lòng đăng nhập."));
+        if (admin.getRole() != Role.ADMIN || !"ACTIVE".equals(admin.getStatus())) {
+            throw new AccessDeniedException("Chỉ ADMIN ACTIVE được thay đổi quyền người dùng.");
+        }
+        var targetUser = users.findById(userId).orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng với ID: " + userId));
+
+        if (targetUser.getId().equals(admin.getId()) && newRole != Role.ADMIN) {
+            throw new BusinessRuleException(HttpStatus.BAD_REQUEST, "CANNOT_DEMOTE_SELF", "Không thể tự hạ quyền của chính tài khoản đang đăng nhập.");
+        }
+
+        targetUser.setRole(newRole);
+        users.saveAndFlush(targetUser);
+
+        if (newRole != Role.PRODUCT_OWNER) {
+            jdbc.update("DELETE FROM category_manager WHERE user_id=?", userId);
+        }
+
+        jdbc.update("INSERT INTO category_assignment_audit(user_id, assigned_by, category_ids) VALUES(?, ?, ?)",
+            userId, admin.getId(), "[ROLE_CHANGED_TO_" + newRole.name() + "]");
+
+        return listUsers().stream().filter(u -> u.id().equals(userId)).findFirst().orElseThrow();
+    }
+
+    @Transactional
+    public UserDetailDto updateStatus(Long userId, String status, String actor) {
+        var admin = users.findByUsername(actor).orElseThrow(() -> new AccessDeniedException("Vui lòng đăng nhập."));
+        if (admin.getRole() != Role.ADMIN || !"ACTIVE".equals(admin.getStatus())) {
+            throw new AccessDeniedException("Chỉ ADMIN ACTIVE được thay đổi trạng thái người dùng.");
+        }
+        var targetUser = users.findById(userId).orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng."));
+        if (targetUser.getId().equals(admin.getId()) && "INACTIVE".equals(status)) {
+            throw new BusinessRuleException(HttpStatus.BAD_REQUEST, "CANNOT_DEACTIVATE_SELF", "Không thể tự vô hiệu hóa tài khoản của chính mình.");
+        }
+        targetUser.setStatus(status);
+        users.saveAndFlush(targetUser);
+        return listUsers().stream().filter(u -> u.id().equals(userId)).findFirst().orElseThrow();
+    }
+
+    @Transactional(readOnly=true)
+    public List<ManagedCategory> mine(){
+        Long userId=currentPO();if(userId==null)throw new AccessDeniedException("Chỉ PO được xem phân công của chính mình.");
+        return jdbc.query("SELECT c.*, (SELECT count(*) FROM product p WHERE p.category_id=c.id) products, (SELECT count(*) FROM order_category_approval g JOIN orders o ON o.id=g.order_id WHERE g.category_id=c.id AND g.assigned_user_id=? AND g.status='PENDING' AND o.status='PENDING') pending_groups FROM category c JOIN category_manager m ON m.category_id=c.id WHERE m.user_id=? ORDER BY c.display_order,c.id",(r,n)->new ManagedCategory(r.getLong("id"),r.getString("name"),r.getString("slug"),r.getString("status"),r.getInt("display_order"),r.getLong("products"),r.getLong("pending_groups")),userId,userId);
+    }
     @Transactional(readOnly=true)
     public List<Account> accounts(){return jdbc.query("SELECT id,username,role,status FROM users ORDER BY id",(r,n)->new Account(r.getLong(1),r.getString(2),r.getString(3),r.getString(4)));}
     @Transactional(readOnly=true)
@@ -31,7 +125,7 @@ public class CategoryManagerService {
         // Serializes replacement assignments, including overlapping categories and role changes.
         jdbc.execute("SELECT pg_advisory_xact_lock(72626001)");
         var user=users.findForAssignment(userId).orElseThrow(()->new ResourceNotFoundException("Không tìm thấy userId."));
-        if(user.getRole()==Role.ADMIN||!"ACTIVE".equals(user.getStatus()))throw new BusinessRuleException(HttpStatus.BAD_REQUEST,"INVALID_PO_ACCOUNT","Chọn tài khoản USER/PRODUCT_OWNER đang ACTIVE, không phải ADMIN.");
+        if(user.getRole()!=Role.PRODUCT_OWNER||!"ACTIVE".equals(user.getStatus()))throw new BusinessRuleException(HttpStatus.BAD_REQUEST,"INVALID_PO_ACCOUNT","Chỉ tài khoản có vai trò PRODUCT_OWNER đang ACTIVE mới được phân công danh mục. Vui lòng cấp vai trò PO tại trang Phân quyền người dùng trước.");
         if(new HashSet<>(categoryIds).size()!=categoryIds.size())throw new BusinessRuleException(HttpStatus.BAD_REQUEST,"VALIDATION_ERROR","categoryIds không được trùng.");
         for(Long id:categoryIds){
             var category=categories.findForAssignment(id).orElseThrow(()->new ResourceNotFoundException("Không tìm thấy category: "+id));

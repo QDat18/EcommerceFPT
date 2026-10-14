@@ -20,7 +20,25 @@ class ProductCategoryTest {
     private final CategoryService categories = mock(CategoryService.class);
     private final UserRepository users = mock(UserRepository.class);
     private final ProductMapper mapper = Mappers.getMapper(ProductMapper.class);
-    private final ProductServiceImpl service = new ProductServiceImpl(products, mapper, categories, mock(OrderItemRepository.class), users, mock(CategoryManagerService.class));
+    private final CategoryManagerService managers = mock(CategoryManagerService.class);
+    private final ProductServiceImpl service = new ProductServiceImpl(products, mapper, categories, mock(OrderItemRepository.class), users, managers);
+    @Test void adminManagedListOmitsCategoryFilterInsteadOfSendingEmptyIds() {
+        when(managers.currentPO()).thenReturn(null);
+        when(categories.validateFilter(null)).thenReturn(List.of());
+        when(products.findAll(any(org.springframework.data.jpa.domain.Specification.class),any(org.springframework.data.domain.Pageable.class))).thenReturn(org.springframework.data.domain.Page.empty());
+        service.managedProducts(null,null,null,org.springframework.data.domain.PageRequest.of(0,20));
+        verify(categories).validateFilter(null);
+    }
+    @Test void unassignedOwnerGetsEmptyPageWithoutPublicSearch() {
+        when(managers.currentPO()).thenReturn(3L);when(managers.categoryIds(3L)).thenReturn(List.of());
+        assertThat(service.managedProducts(null,null,null,org.springframework.data.domain.PageRequest.of(0,20)).isEmpty()).isTrue();
+        verifyNoInteractions(categories,products);
+    }
+    @Test void ownerCannotFilterForeignCategory() {
+        when(managers.currentPO()).thenReturn(3L);when(managers.categoryIds(3L)).thenReturn(List.of(1L));
+        assertThatThrownBy(()->service.managedProducts(null,null,2L,org.springframework.data.domain.PageRequest.of(0,20))).isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        verifyNoInteractions(categories,products);
+    }
     @Test void createResolvesCategoryAndResponseHasIdsLabelsAndOwner() {
         var category=Category.builder().id(1L).name("iPhone").slug("iphone").build();
         var request=new CreateProductRequest();request.setName(" iPhone Test ");request.setCategoryId(1L);request.setPrice(BigDecimal.TEN);request.setStock(1);request.setOwnerId(3L);

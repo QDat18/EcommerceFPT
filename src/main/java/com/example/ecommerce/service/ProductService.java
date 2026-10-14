@@ -19,7 +19,7 @@ public interface ProductService {
     ProductResponse getProductById(Long id);
     ProductResponse updateProductImage(Long id, String imageUrl, String currentUsername);
     void requireManagement(Long id,String currentUsername);
-    Page<ProductResponse> managedProducts(String keyword,String status,Pageable pageable);
+    Page<ProductResponse> managedProducts(String keyword,String status,Long categoryId,Pageable pageable);
     List<ProductResponse> getSimilarProducts(Long id);
     List<ProductResponse> getFrequentlyBoughtTogether(Long id);
     Page<ProductResponse> getAllProducts(Pageable pageable);

@@ -8,7 +8,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -86,6 +88,16 @@ public class EmailOutboxStore {
             return jdbc.query(sql, adminEmailRowMapper(), limit, offset);
         }
     }
+
+    public Map<String, Long> countEmailStats() {
+        String sql = "SELECT status, count(*) FROM email_outbox GROUP BY status";
+        Map<String, Long> stats = new HashMap<>();
+        jdbc.query(sql, rs -> {
+            stats.put(rs.getString(1), rs.getLong(2));
+        });
+        return stats;
+    }
+
 
     @Transactional
     public void resend(long id) {

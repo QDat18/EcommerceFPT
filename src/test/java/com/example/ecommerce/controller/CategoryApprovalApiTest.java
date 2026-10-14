@@ -13,7 +13,7 @@ import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
-@WebMvcTest(controllers={CategoryManagerController.class,OrderCategoryApprovalController.class}) @Import(SecurityConfig.class)
+@WebMvcTest(controllers={CategoryManagerController.class,OrderCategoryApprovalController.class,OwnerWorkspaceController.class}) @Import(SecurityConfig.class)
 class CategoryApprovalApiTest {
  @Autowired MockMvc mvc;
  @MockitoBean CategoryManagerService managers;
@@ -21,6 +21,13 @@ class CategoryApprovalApiTest {
  @MockitoBean JwtTokenProvider tokens;
  @MockitoBean UserDetailsService users;
  @MockitoBean TokenBlacklistService blacklist;
+ @Test void ownerWorkspaceUsesCurrentIdentityAndRejectsOtherRoles() throws Exception {
+  when(managers.mine()).thenReturn(java.util.List.of(new CategoryManagerService.ManagedCategory(1L,"iPhone","iphone","ACTIVE",1,4L,2L)));
+  mvc.perform(get("/api/owner/categories").with(user("po").roles("PRODUCT_OWNER"))).andExpect(status().isOk()).andExpect(jsonPath("$[0].pendingGroupCount").value(2));
+  mvc.perform(get("/api/owner/categories").with(user("buyer").roles("USER"))).andExpect(status().isForbidden());
+  mvc.perform(get("/api/owner/categories").with(user("admin").roles("ADMIN"))).andExpect(status().isForbidden());
+  verify(managers,times(1)).mine();
+ }
  @Test void assignmentIsAdminOnlyAndStrictIntegerIds() throws Exception {
   mvc.perform(put("/api/admin/users/3/po-categories").with(user("po").roles("PRODUCT_OWNER")).contentType(MediaType.APPLICATION_JSON).content("{\"categoryIds\":[1]}" )).andExpect(status().isForbidden());
   mvc.perform(put("/api/admin/users/3/po-categories").with(user("admin").roles("ADMIN")).contentType(MediaType.APPLICATION_JSON).content("{\"categoryIds\":[1.5]}" )).andExpect(status().isBadRequest());
