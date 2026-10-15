@@ -21,6 +21,7 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class DemoPaymentService {
+
     private final OrderRepository orders;
     private final CustomerRepository customers;
     private final OrderMapper mapper;
@@ -37,27 +38,37 @@ public class DemoPaymentService {
         if (!demoEnabled || !environment.acceptsProfiles(Profiles.of("demo"))) {
             throw new AccessDeniedException("Thanh toán demo chỉ được bật trong môi trường demo.");
         }
-        if (!StringUtils.hasText(username)) throw new AccessDeniedException("Vui lòng đăng nhập.");
-        if (!"bank".equals(method) && !"wallet".equals(method))
+        if (!StringUtils.hasText(username)) {
+            throw new AccessDeniedException("Vui lòng đăng nhập.");
+        }
+        if (!"bank".equals(method) && !"wallet".equals(method)) {
             throw new DataConstraintException("Phương thức thanh toán demo không hợp lệ.");
+        }
         var customer = customers.findByUserUsername(username)
                 .orElseThrow(() -> new AccessDeniedException("Không tìm thấy khách hàng."));
         var order = orders.findForPayment(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng."));
-        if (!customer.getId().equals(order.getCustomer().getId()))
+        if (!customer.getId().equals(order.getCustomer().getId())) {
             throw new AccessDeniedException("Không có quyền thanh toán đơn hàng này.");
+        }
         // Repeated requests return the existing receipt, never create another payment.
-        if (order.getPaidAt() != null) return mapper.toResponse(order);
-        if (order.getStatus() != OrderStatus.AWAITING_PAYMENT)
+        if (order.getPaidAt() != null) {
+            return mapper.toResponse(order);
+        }
+        if (order.getStatus() != OrderStatus.AWAITING_PAYMENT) {
             throw new DataConstraintException("Chỉ thanh toán được sau khi checkout.");
-        String selected="bank".equals(method)?"DEMO_BANK":"DEMO_WALLET";
-        if(order.getPaymentMethod()!=null && !selected.equals(order.getPaymentMethod()))
+        }
+        String selected = "bank".equals(method) ? "DEMO_BANK" : "DEMO_WALLET";
+        if (order.getPaymentMethod() != null && !selected.equals(order.getPaymentMethod())) {
             throw new DataConstraintException("Phương thức thanh toán không khớp lựa chọn của đơn.");
-        var payment=payments.findFirstByOrderIdOrderByIdDesc(id).orElseThrow(()->new ResourceNotFoundException("Không tìm thấy giao dịch thanh toán."));
-        if(!"PENDING".equals(payment.getStatus()) || !java.time.Instant.now().isBefore(payment.getExpiresAt()))
+        }
+        var payment = payments.findFirstByOrderIdOrderByIdDesc(id).orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy giao dịch thanh toán."));
+        if (!"PENDING".equals(payment.getStatus()) || !java.time.Instant.now().isBefore(payment.getExpiresAt())) {
             throw new DataConstraintException("Giao dịch đã hết hạn hoặc không còn chờ thanh toán.");
-        if(payment.getAmount().compareTo(order.getTotalAmount())!=0)
+        }
+        if (payment.getAmount().compareTo(order.getTotalAmount()) != 0) {
             throw new DataConstraintException("Số tiền giao dịch không khớp đơn.");
+        }
         payment.setStatus("SUCCESS");
         order.setPaidAt(LocalDateTime.ofInstant(java.time.Instant.now(), java.time.ZoneOffset.UTC));
         states.transition(order, OrderStatus.PAID, "PAYMENT_SUCCESS", "PAYMENT_GATEWAY");
