@@ -35,6 +35,7 @@ public class ProductImportService {
     private final UserRepository userRepository;
     private final CategoryService categoryService;
     private final CategoryManagerService categoryManagers;
+    private final ProductAuditService productAuditService;
 
     @Transactional
     public ImportResultDto importProductsFromCsv(MultipartFile file, String username, Long categoryId) {
@@ -92,7 +93,12 @@ public class ProductImportService {
                     batch.add(product);
                     success++;
                     if (batch.size() >= BATCH_SIZE) {
-                        productRepository.saveAll(batch);
+                        List<Product> savedBatch = productRepository.saveAll(batch);
+                        if (productAuditService != null) {
+                            for (Product p : savedBatch) {
+                                productAuditService.logImport(p, username);
+                            }
+                        }
                         batch.clear();
                     }
                 } catch (NumberFormatException e) {
@@ -100,7 +106,12 @@ public class ProductImportService {
                 }
             }
             if (!batch.isEmpty()) {
-                productRepository.saveAll(batch);
+                List<Product> savedBatch = productRepository.saveAll(batch);
+                if (productAuditService != null) {
+                    for (Product p : savedBatch) {
+                        productAuditService.logImport(p, username);
+                    }
+                }
             }
         } catch (UncheckedIOException e) {
             throw new DataConstraintException("Cu phap CSV khong hop le.");

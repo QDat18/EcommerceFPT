@@ -3,8 +3,10 @@ package com.example.ecommerce.controller;
 import com.example.ecommerce.dto.ImportResultDto;
 import com.example.ecommerce.dto.request.product.CreateProductRequest;
 import com.example.ecommerce.dto.request.product.UpdateProductRequest;
+import com.example.ecommerce.dto.response.ProductAuditResponse;
 import com.example.ecommerce.dto.response.ProductResponse;
 import com.example.ecommerce.service.ProductService;
+import com.example.ecommerce.service.ProductAuditService;
 import com.example.ecommerce.service.ProductImportService;
 import com.example.ecommerce.service.ProductImageUpdateService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -39,6 +41,7 @@ public class ProductController {
     private final ProductService productService;
     private final ProductImportService productImportService;
     private final ProductImageUpdateService productImageUpdateService;
+    private final ProductAuditService productAuditService;
 
     @GetMapping("/managed") @PreAuthorize("hasAnyRole('ADMIN','PRODUCT_OWNER')")
     @Operation(summary="Sản phẩm trong phạm vi quản lý",description="ADMIN xem toàn bộ; PO chỉ xem sản phẩm thuộc category hiện được giao. Chưa phân công trả trang rỗng.")
@@ -164,6 +167,25 @@ public class ProductController {
     public ResponseEntity<ProductResponse> getProductById(
             @Parameter(description = "ID sản phẩm cần tra cứu", example = "10") @PathVariable Long id){
         return ResponseEntity.ok(productService.getProductById(id));
+    }
+
+    @Operation(summary = "Xem lịch sử chỉnh sửa sản phẩm (Audit Log)", description = """
+            Dành cho ADMIN hoặc PRODUCT_OWNER được phân công quản lý danh mục sản phẩm.
+            Trả về danh sách các sự kiện thay đổi chi tiết: tạo mới, cập nhật giá, tồn kho,
+            thay đổi trạng thái, upload ảnh hoặc nhập CSV theo thứ tự thời gian mới nhất trước.
+            """, security = @SecurityRequirement(name = "bearerAuth"))
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Danh sách lịch sử thay đổi của sản phẩm"),
+            @ApiResponse(responseCode = "403", description = "Không có quyền quản lý danh mục của sản phẩm này"),
+            @ApiResponse(responseCode = "404", description = "Không tìm thấy sản phẩm")
+    })
+    @GetMapping("/{id}/audit-history")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PRODUCT_OWNER')")
+    public ResponseEntity<java.util.List<ProductAuditResponse>> getProductAuditHistory(
+            @Parameter(description = "ID sản phẩm cần xem lịch sử", example = "10") @PathVariable Long id,
+            Principal principal) {
+        String username = principal != null ? principal.getName() : null;
+        return ResponseEntity.ok(productAuditService.getAuditHistory(id, username));
     }
 
     @Operation(summary = "Gợi ý sản phẩm cùng danh mục", description = """

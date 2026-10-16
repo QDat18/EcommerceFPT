@@ -21,7 +21,8 @@ class ProductCategoryTest {
     private final UserRepository users = mock(UserRepository.class);
     private final ProductMapper mapper = Mappers.getMapper(ProductMapper.class);
     private final CategoryManagerService managers = mock(CategoryManagerService.class);
-    private final ProductServiceImpl service = new ProductServiceImpl(products, mapper, categories, mock(OrderItemRepository.class), users, managers);
+    private final ProductAuditService auditService = mock(ProductAuditService.class);
+    private final ProductServiceImpl service = new ProductServiceImpl(products, mapper, categories, mock(OrderItemRepository.class), users, managers, auditService);
     @Test void adminManagedListOmitsCategoryFilterInsteadOfSendingEmptyIds() {
         when(managers.currentPO()).thenReturn(null);
         when(categories.validateFilter(null)).thenReturn(List.of());
@@ -81,7 +82,7 @@ class ProductCategoryTest {
         var category=Category.builder().id(1L).build();when(categories.requireAssignable(1L)).thenReturn(category);
         when(users.findByUsername("admin")).thenReturn(Optional.of(User.builder().role(Role.ADMIN).build()));
         var file=new MockMultipartFile("file","sample.csv","text/csv","name,price,stock,status\niPhone Test,100,1,ACTIVE\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        var result=new ProductImportService(products,users,categories,mock(CategoryManagerService.class)).importProductsFromCsv(file,"admin",1L);
+        var result=new ProductImportService(products,users,categories,mock(CategoryManagerService.class),mock(ProductAuditService.class)).importProductsFromCsv(file,"admin",1L);
         assertThat(result.getSuccess()).isEqualTo(1);
         verify(products).saveAll(argThat(batch->{var p=batch.iterator().next();return p.getCategory()==category;}));
     }

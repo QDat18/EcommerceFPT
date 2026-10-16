@@ -79,7 +79,7 @@ class SecurityServiceTest {
         ProductRepository products = mock(ProductRepository.class);
         UserRepository users = mock(UserRepository.class);
         ProductServiceImpl service = new ProductServiceImpl(products, mock(ProductMapper.class),
-                mock(CategoryService.class), mock(OrderItemRepository.class), users, mock(com.example.ecommerce.service.CategoryManagerService.class));
+                mock(CategoryService.class), mock(OrderItemRepository.class), users, mock(com.example.ecommerce.service.CategoryManagerService.class), mock(com.example.ecommerce.service.ProductAuditService.class));
         Product product = Product.builder().id(1L).name("Product").build();
         User admin = User.builder().id(9L).username("admin").role(Role.ADMIN).build();
         User po = User.builder().id(2L).username("po").role(Role.PRODUCT_OWNER).build();

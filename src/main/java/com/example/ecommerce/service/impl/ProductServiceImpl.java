@@ -15,6 +15,7 @@ import com.example.ecommerce.repository.ProductRepository;
 import com.example.ecommerce.repository.ProductSpecification;
 import com.example.ecommerce.repository.UserRepository;
 import com.example.ecommerce.service.ProductService;
+import com.example.ecommerce.service.ProductAuditService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -36,6 +37,7 @@ public class ProductServiceImpl implements ProductService {
     private final OrderItemRepository orderItemRepository;
     private final UserRepository userRepository;
     private final com.example.ecommerce.service.CategoryManagerService categoryManagers;
+    private final ProductAuditService productAuditService;
 
     @Override
     @Transactional
@@ -73,6 +75,9 @@ public class ProductServiceImpl implements ProductService {
         product.setOwner(owner);
 
         Product savedProduct = productRepository.save(product);
+        if (productAuditService != null) {
+            productAuditService.logCreate(savedProduct, currentUsername);
+        }
         return productMapper.toResponse(savedProduct);
     }
 
@@ -89,6 +94,17 @@ public class ProductServiceImpl implements ProductService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm có ID: " + id));
 
         validateProductOwnership(product, currentUsername);
+
+        Product oldProduct = Product.builder()
+                .id(product.getId())
+                .name(product.getName())
+                .price(product.getPrice())
+                .stock(product.getStock())
+                .status(product.getStatus())
+                .category(product.getCategory())
+                .imageUrl(product.getImageUrl())
+                .build();
+        String oldCatName = product.getCategory() != null ? product.getCategory().getName() : null;
 
         if (request.getCategoryId() != null) {
             var actor=userRepository.findByUsername(currentUsername==null?"":currentUsername).orElse(null);
@@ -112,6 +128,10 @@ public class ProductServiceImpl implements ProductService {
             product.setOwner(newOwner);
         }
         Product updatedProduct = productRepository.save(product);
+        String newCatName = updatedProduct.getCategory() != null ? updatedProduct.getCategory().getName() : null;
+        if (productAuditService != null) {
+            productAuditService.logUpdate(oldProduct, updatedProduct, currentUsername, oldCatName, newCatName);
+        }
         return productMapper.toResponse(updatedProduct);
     }
 
@@ -129,8 +149,13 @@ public class ProductServiceImpl implements ProductService {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm có ID: " + id));
         validateProductOwnership(product, currentUsername);
+        String oldImageUrl = product.getImageUrl();
         product.setImageUrl(imageUrl);
-        return productMapper.toResponse(productRepository.saveAndFlush(product));
+        Product savedProduct = productRepository.saveAndFlush(product);
+        if (productAuditService != null) {
+            productAuditService.logImageUpload(savedProduct, oldImageUrl, imageUrl, currentUsername);
+        }
+        return productMapper.toResponse(savedProduct);
     }
 
     @Override @Transactional(readOnly=true)
@@ -193,6 +218,9 @@ public class ProductServiceImpl implements ProductService {
         }
         product.setStatus("INACTIVE");
         productRepository.save(product);
+        if (productAuditService != null) {
+            productAuditService.logDeactivate(product, currentUsername);
+        }
     }
 
     @Transactional(readOnly = true)
