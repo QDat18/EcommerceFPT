@@ -1,0 +1,451 @@
+/* ================= USER ROLE MANAGEMENT STYLES ================= */
+
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 100%;
+}
+
+.pageHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.headerTitleBox {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pageTitle {
+  font-size: 24px;
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: -0.5px;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.titleIcon {
+  color: #2563eb;
+  font-size: 24px;
+}
+
+.pageSubtitle {
+  font-size: 14px;
+  color: #64748b;
+  margin: 0;
+}
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.poAssignBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  border-radius: 8px;
+}
+
+/* ================= STATS CARDS ================= */
+.statsGrid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+
+  @media (max-width: 1024px) {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  @media (max-width: 600px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.statCard {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 18px 20px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.06);
+    border-color: #cbd5e1;
+  }
+}
+
+.statIconBox {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  flex-shrink: 0;
+}
+
+.iconAll {
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.iconAdmin {
+  background: #faf5ff;
+  color: #9333ea;
+}
+
+.iconPO {
+  background: #f0fdf4;
+  color: #16a34a;
+}
+
+.iconUser {
+  background: #f8fafc;
+  color: #475569;
+}
+
+.statInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.statLabel {
+  font-size: 13px;
+  color: #64748b;
+  font-weight: 500;
+}
+
+.statValue {
+  font-size: 24px;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.1;
+}
+
+/* ================= FILTER TOOLBAR ================= */
+.toolbarCard {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 16px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+}
+
+.searchBox {
+  flex: 1;
+  min-width: 260px;
+  max-width: 380px;
+
+  :global(.ant-input-affix-wrapper) {
+    border-radius: 8px;
+  }
+}
+
+.filterGroup {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.filterSelect {
+  width: 170px;
+
+  :global(.ant-select-selector) {
+    border-radius: 8px !important;
+  }
+}
+
+.statusSelect {
+  width: 150px;
+
+  :global(.ant-select-selector) {
+    border-radius: 8px !important;
+  }
+}
+
+/* ================= TABLE CARD ================= */
+.tableCard {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03);
+
+  :global(.ant-table-thead > tr > th) {
+    background: #f8fafc !important;
+    color: #475569 !important;
+    font-weight: 700 !important;
+    font-size: 13px !important;
+    border-bottom: 1px solid #e2e8f0 !important;
+    padding: 14px 16px !important;
+  }
+
+  :global(.ant-table-tbody > tr > td) {
+    padding: 14px 16px !important;
+    border-bottom: 1px solid #f1f5f9 !important;
+  }
+
+  :global(.ant-table-tbody > tr:hover > td) {
+    background: #f8fafc !important;
+  }
+}
+
+/* Table Cells */
+.userCell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.userAvatar {
+  font-weight: 700 !important;
+  font-size: 13px !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+  flex-shrink: 0;
+}
+
+.avatarAdmin {
+  background: linear-gradient(135deg, #9333ea, #7e22ce) !important;
+}
+
+.avatarPO {
+  background: linear-gradient(135deg, #0284c7, #0369a1) !important;
+}
+
+.avatarUser {
+  background: linear-gradient(135deg, #10b981, #059669) !important;
+}
+
+.userNameBox {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.usernameRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.usernameText {
+  font-weight: 700;
+  color: #0f172a;
+  font-size: 14px;
+}
+
+.youTag {
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  border-radius: 4px !important;
+  margin: 0 !important;
+  padding: 0 5px !important;
+  line-height: 16px !important;
+  background: #eff6ff !important;
+  border-color: #bfdbfe !important;
+  color: #1d4ed8 !important;
+}
+
+.userIdText {
+  font-size: 11.5px;
+  color: #94a3b8;
+  font-family: monospace;
+}
+
+.customerBox {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.customerName {
+  font-weight: 600;
+  color: #1e293b;
+  font-size: 13.5px;
+}
+
+.customerMeta {
+  font-size: 12px;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.noCustomerTag {
+  color: #94a3b8;
+  font-style: italic;
+  font-size: 12px;
+}
+
+/* Category Tags */
+.categoryList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 240px;
+}
+
+.categoryTag {
+  font-size: 11px !important;
+  font-weight: 550 !important;
+  border-radius: 6px !important;
+  margin: 0 !important;
+  padding: 1px 7px !important;
+  background: #f0fdf4 !important;
+  border-color: #bbf7d0 !important;
+  color: #15803d !important;
+}
+
+.emptyCategory {
+  color: #cbd5e1;
+  font-size: 13px;
+}
+
+/* Actions Cell */
+.actionsCell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.roleSwitchBtn {
+  font-weight: 600 !important;
+  border-radius: 8px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+
+.statusToggleBtn {
+  border-radius: 8px !important;
+  font-size: 12px !important;
+}
+
+/* ================= ROLE MODAL ================= */
+.modalTargetBox {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 14px 18px;
+  margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.modalTargetLeft {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.modalTargetUser {
+  font-weight: 750;
+  font-size: 15px;
+  color: #0f172a;
+}
+
+.modalTargetSubtitle {
+  font-size: 12.5px;
+  color: #64748b;
+}
+
+.roleCardsList {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.roleOptionCard {
+  border: 1.5px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  background: #ffffff;
+
+  &:hover {
+    border-color: #94a3b8;
+    background: #f8fafc;
+  }
+
+  &.roleSelected {
+    border-color: #2563eb;
+    background: #f0f7ff;
+    box-shadow: 0 0 0 1px #2563eb;
+  }
+}
+
+.roleRadio {
+  margin-top: 3px;
+}
+
+.roleCardBody {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.roleCardHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.roleCardTitle {
+  font-weight: 700;
+  font-size: 14.5px;
+  color: #0f172a;
+}
+
+.roleCardDesc {
+  font-size: 12.5px;
+  color: #475569;
+  line-height: 1.4;
+  margin: 0;
+}
+
+.roleCardTip {
+  font-size: 11.5px;
+  color: #0284c7;
+  font-weight: 550;
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.modalNotice {
+  margin-bottom: 16px;
+  border-radius: 8px;
+}

@@ -1,0 +1,1 @@
+export interface Dashboard { date: string; revenueToday: number | null; orderCountByStatus: Record<string, number> | null; top5Products: { productId: number; name: string; quantitySold: number }[] | null; lowStockProducts: { productId: number; name: string; stock: number }[] | null; partial: boolean; failedParts: string[]; elapsedMs: number; }
