@@ -65,29 +65,57 @@ public class AdminEmailController {
     }
 
 
-    @Operation(summary = "Đưa email FAILED vào hàng đợi gửi lại (resend/retry)", description = """
-            Chỉ ADMIN được truy cập. Hai route resend và retry là alias của cùng nghiệp vụ;
-            chỉ cho gửi lại email có status FAILED. Không cần body.
-            Thành công đặt status=PENDING, attempts=0, nextAttemptAt=thời điểm hiện tại,
-            xóa lastError và thông tin claim. Giữ eventKey, người nhận, tiêu đề và nội dung đã lưu,
-            không dựng lại nội dung từ đơn hàng và không tạo thêm dòng outbox.
-            HTTP 200 chỉ xác nhận đã đưa về hàng đợi, không có nghĩa SMTP đã gửi thành công.
-            Worker chạy khi MAIL_ENABLED=true, quét khoảng mỗi 10 giây và xử lý theo thời điểm đến hạn.
-            Email PENDING/PROCESSING/SENT/CANCELLED trả 409 EMAIL_NOT_RESENDABLE;
-            không tìm thấy ID trả 404.
+    @Operation(summary = "Thử gửi lại email thất bại (Retry)", description = """
+            Chỉ ADMIN được truy cập. Đưa email đang ở trạng thái FAILED trở lại hàng đợi PENDING để worker thử gửi lại.
+            Không yêu cầu request body.
+            Khi thực hiện thành công:
+            - Chuyển trạng thái email từ FAILED về PENDING.
+            - Đặt lại số lần thử gửi (attempts = 0) và thời gian thử gửi kế tiếp (nextAttemptAt) về thời điểm hiện tại.
+            - Xóa lỗi cũ (lastError) và giải phóng khóa claim (claim_token, claim_until).
+            - Giữ nguyên thông tin người nhận (recipient), tiêu đề (subject) và nội dung (body) của email.
+            Lưu ý:
+            - Trả về 200 xác nhận đã đưa email vào hàng đợi; tiến trình nền (worker) sẽ gửi email khi MAIL_ENABLED=true.
+            - Nếu email không ở trạng thái FAILED (ví dụ PENDING, PROCESSING, SENT, CANCELLED), trả về lỗi 409 EMAIL_NOT_RESENDABLE.
+            - Nếu không tìm thấy email theo ID, trả về lỗi 404.
             """, security = @SecurityRequirement(name = "bearerAuth"))
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Đã đưa email trở lại hàng đợi PENDING"),
+            @ApiResponse(responseCode = "200", description = "Đã đưa email trở lại hàng đợi PENDING thành công"),
             @ApiResponse(responseCode = "401", description = "Chưa đăng nhập hoặc token không hợp lệ"),
             @ApiResponse(responseCode = "403", description = "Không có quyền ADMIN"),
             @ApiResponse(responseCode = "404", description = "Không tìm thấy email"),
-            @ApiResponse(responseCode = "409", description = "EMAIL_NOT_RESENDABLE: chỉ email FAILED được gửi lại")
+            @ApiResponse(responseCode = "409", description = "EMAIL_NOT_RESENDABLE: chỉ email FAILED mới được thử gửi lại")
     })
-    @PostMapping({"/{id}/retry", "/{id}/resend"})
+    @PostMapping("/{id}/retry")
     public ResponseEntity<Map<String, String>> forceRetry(
-            @Parameter(description = "ID email outbox đang FAILED", example = "1") @PathVariable long id) {
+            @Parameter(description = "ID email outbox đang ở trạng thái FAILED", example = "1") @PathVariable long id) {
         emailOutboxStore.forceRetry(id);
         return ResponseEntity.ok(Map.of("message", "Email has been put back to PENDING queue for retry."));
+    }
+
+    @Operation(summary = "Gửi lại email thất bại vào hàng đợi (Resend)", description = """
+            Chỉ ADMIN được truy cập. Yêu cầu gửi lại email thất bại (FAILED) bằng cách đưa về trạng thái PENDING trong outbox.
+            Không yêu cầu request body.
+            Khi thực hiện thành công:
+            - Chuyển trạng thái email thành PENDING để worker nền quét và gửi lại.
+            - Reset attempts về 0, cập nhật nextAttemptAt thành hiện tại, xóa lastError và giải phóng khóa claim.
+            - Giữ nguyên nội dung, tiêu đề và địa chỉ người nhận đã được cấu hình trong outbox (nếu cần đổi người nhận, hãy gọi API PUT /recipient trước khi resend).
+            Lưu ý:
+            - Trả về 200 xác nhận email đã được đưa vào hàng đợi PENDING.
+            - Chỉ cho phép gửi lại với email có trạng thái FAILED; các trạng thái khác trả về lỗi 409 EMAIL_NOT_RESENDABLE.
+            - Nếu không tìm thấy email theo ID, trả về lỗi 404.
+            """, security = @SecurityRequirement(name = "bearerAuth"))
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Đã đưa email trở lại hàng đợi PENDING để gửi lại"),
+            @ApiResponse(responseCode = "401", description = "Chưa đăng nhập hoặc token không hợp lệ"),
+            @ApiResponse(responseCode = "403", description = "Không có quyền ADMIN"),
+            @ApiResponse(responseCode = "404", description = "Không tìm thấy email"),
+            @ApiResponse(responseCode = "409", description = "EMAIL_NOT_RESENDABLE: chỉ email FAILED mới được gửi lại")
+    })
+    @PostMapping("/{id}/resend")
+    public ResponseEntity<Map<String, String>> resendEmail(
+            @Parameter(description = "ID email outbox đang ở trạng thái FAILED", example = "1") @PathVariable long id) {
+        emailOutboxStore.forceRetry(id);
+        return ResponseEntity.ok(Map.of("message", "Email has been put back to PENDING queue for resend."));
     }
 
     @Operation(summary = "Hủy xử lý email trong outbox", description = """

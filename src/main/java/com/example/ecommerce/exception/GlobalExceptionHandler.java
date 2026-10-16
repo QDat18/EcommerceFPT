@@ -215,7 +215,11 @@ public class GlobalExceptionHandler {
         body.put("status", HttpStatus.CONFLICT.value());
         body.put("error", "Conflict");
         body.put("code", "CONCURRENT_MODIFICATION");
-        body.put("message", "Sản phẩm vừa được cập nhật hoặc có người đang thanh toán cùng một lúc. Vui lòng thử lại!");
+        String message = "Sản phẩm vừa được cập nhật hoặc có người đang thanh toán cùng một lúc. Vui lòng thử lại!";
+        if (ex.getPersistentClassName() != null && ex.getPersistentClassName().toLowerCase().contains("voucher")) {
+            message = "Mã voucher vừa được cập nhật hoặc sử dụng trong giao dịch khác. Vui lòng thử lại!";
+        }
+        body.put("message", message);
         return new ResponseEntity<>(body, HttpStatus.CONFLICT);
     }
 

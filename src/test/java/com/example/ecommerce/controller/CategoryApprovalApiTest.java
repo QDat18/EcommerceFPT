@@ -45,4 +45,13 @@ class CategoryApprovalApiTest {
   mvc.perform(post("/api/orders/1/approval-groups/2/reject").with(user("po").roles("PRODUCT_OWNER")).contentType(MediaType.APPLICATION_JSON).content("{\"note\":\""+"a".repeat(501)+"\"}")).andExpect(status().isBadRequest());
   verifyNoInteractions(groups);
  }
+ @Test void userAndAdminCanAcceptApprovedGroups() throws Exception {
+  mvc.perform(post("/api/orders/1/approval-groups/accept-approved").with(user("buyer").roles("USER"))).andExpect(status().isOk());
+  verify(groups).proceedApproved(1L,"buyer");
+  mvc.perform(post("/api/orders/1/approval-groups/accept-approved").with(user("admin").roles("ADMIN"))).andExpect(status().isOk());
+  verify(groups).proceedApproved(1L,"admin");
+ }
+ @Test void poCannotAcceptApprovedGroups() throws Exception {
+  mvc.perform(post("/api/orders/1/approval-groups/accept-approved").with(user("po").roles("PRODUCT_OWNER"))).andExpect(status().isForbidden());
+ }
 }

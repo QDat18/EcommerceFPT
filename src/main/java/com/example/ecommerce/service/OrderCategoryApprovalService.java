@@ -27,6 +27,8 @@ public class OrderCategoryApprovalService {
     private final OrderApprovalHistoryRepository audit;
     private final OrderStateTransitionService states;
     private final OrderNotificationService notifications;
+    private final VoucherRepository vouchers;
+    private final VoucherService voucherService;
 
     public record Group(Long id, Long categoryId, String categoryName, Long assignedUserId, String assignedUsername, String status, String decidedBy, Instant decidedAt, String note, List<Long> productIds) {}
 
@@ -97,11 +99,75 @@ public class OrderCategoryApprovalService {
         jdbc.update("UPDATE order_category_approval SET status=?,decided_by=?,decided_at=CURRENT_TIMESTAMP,note=? WHERE id=?", approve ? "APPROVED" : "REJECTED", username, note, groupId);
         record(order, actor, approve ? "CATEGORY_APPROVED" : "CATEGORY_REJECTED", "Danh mục " + group.categoryName() + ": " + (note == null ? "Đồng ý duyệt" : note));
         if (!approve) {
-            states.transition(order, OrderStatus.CANCELLED, "CATEGORY_REJECTED", username);
-            notifications.record(order, OrderStatus.CANCELLED, false);
+            var currentGroups = rows(orderId);
+            boolean hasNonRejected = currentGroups.stream().anyMatch(g -> "APPROVED".equals(g.status()) || "PENDING".equals(g.status()));
+            if (!hasNonRejected) {
+                states.transition(order, OrderStatus.CANCELLED, "ALL_CATEGORIES_REJECTED", username);
+                notifications.record(order, OrderStatus.CANCELLED, false);
+            } else {
+                order.setApprovalStatus("PENDING");
+            }
         } else {
             aggregate(order, username);
         }
+        return mapper.toResponse(orders.saveAndFlush(order));
+    }
+
+    @Transactional
+    public OrderResponse proceedApproved(Long orderId, String username) {
+        var actor = actor(username);
+        var order = locked(orderId);
+        if (actor.getRole() != Role.ADMIN && (order.getCustomer().getUser() == null || !actor.getId().equals(order.getCustomer().getUser().getId()))) {
+            throw new AccessDeniedException("Đơn hàng không thuộc tài khoản này.");
+        }
+        var groups = rows(orderId);
+        boolean hasApproved = groups.stream().anyMatch(g -> "APPROVED".equals(g.status()));
+        boolean hasRejected = groups.stream().anyMatch(g -> "REJECTED".equals(g.status()));
+        if (!hasApproved || !hasRejected) {
+            throw rule("INVALID_PARTIAL_APPROVAL_STATE", "Đơn hàng phải có ít nhất 1 nhóm đã duyệt và 1 nhóm bị từ chối để thực hiện mua một phần.");
+        }
+
+        Set<Long> rejectedCategoryIds = groups.stream()
+                .filter(g -> "REJECTED".equals(g.status()))
+                .map(Group::categoryId)
+                .collect(java.util.stream.Collectors.toSet());
+
+        List<OrderItem> toRemove = new ArrayList<>();
+        for (OrderItem item : order.getItems()) {
+            if (rejectedCategoryIds.contains(item.getCategoryIdSnapshot())) {
+                toRemove.add(item);
+                Product product = item.getProduct();
+                product.setStock(product.getStock() + item.getQuantity());
+            }
+        }
+        if (toRemove.isEmpty()) {
+            throw rule("NO_ITEMS_TO_REMOVE", "Không tìm thấy sản phẩm thuộc nhóm bị từ chối.");
+        }
+        order.getItems().removeAll(toRemove);
+
+        jdbc.update("DELETE FROM order_category_approval WHERE order_id=? AND status='REJECTED'", orderId);
+
+        java.math.BigDecimal subtotal = order.getItems().stream()
+                .map(OrderItem::getSubtotal)
+                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+        java.math.BigDecimal discount = java.math.BigDecimal.ZERO;
+        if (order.getVoucherCode() != null) {
+            var voucher = vouchers.findByCodeIgnoreCase(order.getVoucherCode()).orElse(null);
+            if (voucher != null) {
+                discount = voucherService.calculateDiscount(voucher, subtotal);
+            }
+        }
+        order.setDiscountAmount(discount);
+        order.setTotalAmount(subtotal.subtract(discount).max(java.math.BigDecimal.ZERO));
+
+        var remainingGroups = rows(orderId);
+        if (!remainingGroups.isEmpty() && remainingGroups.stream().allMatch(g -> "APPROVED".equals(g.status()))) {
+            order.setApprovalStatus("APPROVED");
+            order.setApprovedBy(username);
+            order.setApprovedAt(Instant.now());
+        }
+
+        record(order, actor, "PARTIAL_APPROVAL_ACCEPTED", "Khách hàng đồng ý tiếp tục mua các sản phẩm đã được duyệt");
         return mapper.toResponse(orders.saveAndFlush(order));
     }
 

@@ -1,6 +1,9 @@
 package com.example.ecommerce.controller;
 
 import com.example.ecommerce.entity.Voucher;
+import com.example.ecommerce.exception.DuplicateResourceException;
+import com.example.ecommerce.exception.FieldValidationException;
+import com.example.ecommerce.exception.ResourceNotFoundException;
 import com.example.ecommerce.repository.VoucherRepository;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -18,6 +21,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/admin/vouchers")
@@ -63,6 +67,24 @@ public class AdminVoucherController {
     })
     @PostMapping
     public Voucher createVoucher(@RequestBody Voucher voucher) {
+        voucher.setId(null);
+        voucher.setVersion(0);
+        if (voucher.getCurrentUsage() == null) {
+            voucher.setCurrentUsage(0);
+        }
+        if (voucher.getMaxUsage() == null) {
+            voucher.setMaxUsage(100);
+        }
+        if (voucher.getIsActive() == null) {
+            voucher.setIsActive(true);
+        }
+        if (voucher.getCode() == null || voucher.getCode().trim().isEmpty()) {
+            throw new FieldValidationException("VALIDATION_ERROR", "code", "Mã voucher không được để trống.");
+        }
+        voucher.setCode(voucher.getCode().trim().toUpperCase());
+        if (voucherRepository.findByCodeIgnoreCase(voucher.getCode()).isPresent()) {
+            throw new DuplicateResourceException("VOUCHER_CODE_EXISTS", Map.of("code", "Mã voucher đã tồn tại: " + voucher.getCode()));
+        }
         return voucherRepository.save(voucher);
     }
 
@@ -92,14 +114,24 @@ public class AdminVoucherController {
                                      "validFrom":"2026-10-08T00:00:00","validTo":"2026-10-31T23:59:59","isActive":true}
                                     """)))
             @RequestBody Voucher voucherDetails) {
-        Voucher voucher = voucherRepository.findById(id).orElseThrow();
-        voucher.setCode(voucherDetails.getCode());
+        Voucher voucher = voucherRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy voucher: " + id));
+        if (voucherDetails.getCode() == null || voucherDetails.getCode().trim().isEmpty()) {
+            throw new FieldValidationException("VALIDATION_ERROR", "code", "Mã voucher không được để trống.");
+        }
+        String newCode = voucherDetails.getCode().trim().toUpperCase();
+        voucherRepository.findByCodeIgnoreCase(newCode).ifPresent(existing -> {
+            if (!existing.getId().equals(id)) {
+                throw new DuplicateResourceException("VOUCHER_CODE_EXISTS", Map.of("code", "Mã voucher đã tồn tại: " + newCode));
+            }
+        });
+        voucher.setCode(newCode);
         voucher.setDiscountAmount(voucherDetails.getDiscountAmount());
         voucher.setDiscountPercentage(voucherDetails.getDiscountPercentage());
-        voucher.setMaxUsage(voucherDetails.getMaxUsage());
+        voucher.setMaxUsage(voucherDetails.getMaxUsage() != null ? voucherDetails.getMaxUsage() : 100);
         voucher.setValidFrom(voucherDetails.getValidFrom());
         voucher.setValidTo(voucherDetails.getValidTo());
-        voucher.setIsActive(voucherDetails.getIsActive());
+        voucher.setIsActive(voucherDetails.getIsActive() != null ? voucherDetails.getIsActive() : true);
         return voucherRepository.save(voucher);
     }
 
@@ -118,6 +150,9 @@ public class AdminVoucherController {
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteVoucher(
             @Parameter(description = "ID voucher cần xóa hẳn", example = "1") @PathVariable Long id) {
+        if (!voucherRepository.existsById(id)) {
+            throw new ResourceNotFoundException("Không tìm thấy voucher: " + id);
+        }
         voucherRepository.deleteById(id);
         return ResponseEntity.noContent().build();
     }
